@@ -189,6 +189,10 @@ html,body{height:100%;font-family:'Poppins',sans-serif;background:#f5f4fc;}
 .vin-contact{margin-top:8px;border-top:1px solid var(--fi-light2);padding-top:8px;}
 .empty{text-align:center;padding:3rem 1rem;color:var(--fi-gray);font-size:13px;}
 .empty i{font-size:36px;margin-bottom:12px;display:block;color:var(--fi-c2);}
+/* Botones dentro de un mensaje vacío: mismo tamaño, ícono chico en línea */
+.empty-acciones{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:16px;}
+.empty button i,.empty a i{font-size:16px;margin:0;display:inline;color:inherit;}
+.empty .btn-prim,.empty .btn-out{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 18px;box-sizing:border-box;}
 
 /* Contacto directo */
 .btn-contact{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-family:'Poppins',sans-serif;padding:5px 10px;border-radius:4px;background:var(--fi-c1);color:#fff;text-decoration:none;margin-right:6px;margin-top:4px;}
