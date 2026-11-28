@@ -528,6 +528,11 @@ async function refreshData(): Promise<void> {
   sugerencias = sug ? sugerenciasDesdeBase(sug.items, orgs, categorias) : calcularSugerencias(orgs, categorias);
   sugerenciasEnBase = !!sug;
   if (!sug && puedeVerRed()) totalRed = sugerencias.length;
+  // Si la persona ya está mirando una pantalla que depende de estos datos,
+  // se actualiza sola (por ejemplo, si cambió de pestaña mientras se guardaba).
+  const activa = document.querySelector('.screen.active')?.id;
+  if (activa === 'screen-vinculacion') window.renderVin();
+  else if (activa === 'screen-mis-empresas') window.renderMias();
 }
 
 // "Categoría › Subcategoría" de un ítem (o "?" si su categoría ya no existe).
@@ -1191,6 +1196,9 @@ function resetForm(): void {
 // ══════════════════════════════════════════════
 window.guardarOrg = async function () {
   if (!currentProfile) { showFormMsg('Debés iniciar sesión.', 'err'); return; }
+  // Sin el aviso del intento anterior mientras se valida de nuevo.
+  const aviso = $('form-msg');
+  aviso.textContent = ''; aviso.style.display = 'none';
 
   const nombre = $input('f-nombre').value.trim();
   const cuitRaw = $input('f-cuit').value.trim();
@@ -1244,7 +1252,6 @@ window.guardarOrg = async function () {
     if (editId) {
       await Empresas.updateEmpresa(editId, data);
       await Empresas.guardarItems(Number(editId), formItems);
-      showFormMsg('✓ Empresa actualizada y guardada correctamente.', 'ok');
     } else {
       const nueva = await Empresas.createEmpresa(currentProfile.id, data);
       try {
@@ -1256,11 +1263,16 @@ window.guardarOrg = async function () {
         setTimeout(() => resetForm(), 4000);
         return;
       }
-      showFormMsg('✓ Empresa registrada y guardada correctamente. Podés verla en "Mis empresas".', 'ok');
     }
 
+    // El aviso de éxito recién cuando los datos están actualizados: así,
+    // si la persona pasa enseguida a Vinculación o Mis empresas, ya ve la
+    // empresa nueva.
     limpiarCacheDirectorio();
     await refreshData();
+    showFormMsg(editId
+      ? '✓ Empresa actualizada y guardada correctamente.'
+      : '✓ Empresa registrada y guardada correctamente. Podés verla en "Mis empresas".', 'ok');
 
     if (editId) {
       // Dejamos el mensaje de éxito visible un momento antes de limpiar el
