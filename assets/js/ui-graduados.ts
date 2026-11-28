@@ -53,7 +53,7 @@ function pintar(): void {
   const grid = $('grad-grid');
   grid.innerHTML = items.length
     ? items.map(tarjeta).join('')
-    : '<div class="empty empty--full"><i class="ti ti-users-off" aria-hidden="true"></i>Sin resultados.</div>';
+    : '<div class="empty empty--full"><i class="ti ti-user-off" aria-hidden="true"></i>Sin resultados.</div>';
   const btn = $('grad-mas') as HTMLButtonElement;
   const faltan = total - items.length;
   btn.classList.toggle('hidden', faltan <= 0);

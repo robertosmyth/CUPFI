@@ -2,7 +2,8 @@
 // CUPFI · Red de Vinculación Empresarial FI-UNLZ
 // App principal: conecta la UI con Supabase (auth real + datos reales)
 // ══════════════════════════════════════════════
-import '@tabler/icons-webfont/dist/tabler-icons.min.css';
+// Solo los íconos que se usan (generado por scripts/iconos.py).
+import '../css/iconos.css';
 import type * as LeafletTypes from 'leaflet';
 import * as Auth from './auth.ts';
 import * as Empresas from './empresas.ts';
@@ -48,6 +49,8 @@ declare global {
     doForgotPassword(): Promise<void>;
     doResetPassword(): Promise<void>;
     showScreen(name: string): void;
+    menuUsuario(abrir?: boolean): void;
+    navMas(abrir?: boolean): void;
     renderDir(): void;
     renderGraduados(): void;
     renderMapa(): Promise<void>;
@@ -232,8 +235,7 @@ async function init(): Promise<void> {
       try {
         await Auth.syncEmailFromAuth();
         currentProfile = await Auth.getCurrentProfile();
-        const pill = document.getElementById('user-name-pill');
-        if (pill) pill.textContent = currentProfile?.nombre || currentProfile?.email || '—';
+        mostrarUsuario();
       } catch (e) { console.error('No se pudo sincronizar el email:', e); }
       return;
     }
@@ -472,11 +474,13 @@ async function enterAppImpl(): Promise<void> {
   if (recoveryInProgress) { currentProfile = null; return; }
   $('auth-wrap').style.display = 'none';
   $('main-app').style.display = 'block';
-  $('user-name-pill').textContent = currentProfile.nombre || currentProfile.email || '—';
+  mostrarUsuario();
   const isAdmin = currentProfile.role === 'admin';
   $('admin-tab-btn').classList.toggle('hidden', !isAdmin);
+  $('mas-admin').classList.toggle('hidden', !isAdmin);
   $('admin-badge').classList.toggle('hidden', !isAdmin);
   $('webmaster-tab-btn').classList.toggle('hidden', !(isAdmin && currentProfile.is_webmaster));
+  $('mas-webmaster').classList.toggle('hidden', !(isAdmin && currentProfile.is_webmaster));
 
   try {
     await refreshData();
@@ -528,6 +532,7 @@ async function refreshData(): Promise<void> {
   sugerencias = sug ? sugerenciasDesdeBase(sug.items, orgs, categorias) : calcularSugerencias(orgs, categorias);
   sugerenciasEnBase = !!sug;
   if (!sug && puedeVerRed()) totalRed = sugerencias.length;
+  actualizarAvisoVinculacion();
   // Si la persona ya está mirando una pantalla que depende de estos datos,
   // se actualiza sola (por ejemplo, si cambió de pestaña mientras se guardaba).
   const activa = document.querySelector('.screen.active')?.id;
@@ -602,21 +607,27 @@ function contactButtonsHtml(org: Empresa): string {
 // ══════════════════════════════════════════════
 // NAVEGACIÓN
 // ══════════════════════════════════════════════
+const NOMBRE_PANTALLA: Record<string, string> = {
+  directorio: 'Empresas', graduados: 'Graduados', vinculacion: 'Vinculación', blog: 'Blog', mapa: 'Mapa',
+  'mis-empresas': 'Mis empresas', registrar: 'Agregar', admin: 'Admin', webmaster: 'Webmaster',
+};
+// Pantallas que en el celular están dentro de "Más".
+const EN_MAS = ['graduados', 'mapa', 'registrar', 'admin', 'webmaster'];
+
 window.showScreen = function (name) {
+  menuUsuario(false);
+  navMas(false);
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
   const el = document.getElementById('screen-' + name);
   if (el) el.classList.add('active');
-  const names = ['directorio', 'graduados', 'vinculacion', 'blog', 'mapa', 'mis-empresas', 'registrar', 'admin', 'webmaster'];
-  const idx = names.indexOf(name);
-  if (idx >= 0) {
-    const btns = document.querySelectorAll('.tab-btn');
-    if (btns[idx]) {
-      btns[idx].classList.add('active');
-      btns[idx].setAttribute('aria-current', 'page');
-      anunciarPantalla((btns[idx].textContent || '').trim());
-    }
-  }
+  // Marca la sección actual en el menú de arriba, la barra de abajo y los menús.
+  document.querySelectorAll<HTMLElement>('[data-pantalla]').forEach(b => {
+    const actual = b.dataset.pantalla === name;
+    b.classList.toggle('active', actual);
+    if (actual) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  $('nav-mas').classList.toggle('active', EN_MAS.includes(name));
+  if (NOMBRE_PANTALLA[name]) anunciarPantalla(NOMBRE_PANTALLA[name]);
   if (name === 'directorio') window.renderDir();
   if (name === 'graduados') window.renderGraduados();
   if (name === 'vinculacion') window.renderVin();
@@ -656,9 +667,79 @@ window.renderDir = function () {
   // Admins y webmasters ven el total de la red; el resto, solo lo de sus
   // empresas (las coincidencias entre otras empresas son privadas).
   const verRed = puedeVerRed();
-  $('stat-matches-label').textContent = verRed ? 'Vinculaciones posibles (red)' : 'Mis vinculaciones pendientes';
-  $('stat-matches').textContent = verRed ? (totalRed ?? 0).toLocaleString('es-AR') : String(contarMisPendientes());
+  const n = verRed ? (totalRed ?? 0) : contarMisPendientes();
+  $('stat-matches').textContent = n.toLocaleString('es-AR');
+  $('stat-matches-label').textContent = verRed
+    ? (n === 1 ? 'vinculación posible en la red' : 'vinculaciones posibles en la red')
+    : (n === 1 ? 'vinculación pendiente' : 'vinculaciones pendientes');
+  $('stat-users-txt').textContent = profiles.length === 1 ? 'graduado' : 'graduados';
+  $('stat-matches-btn').classList.toggle('ind--alerta', !verRed && n > 0);
 };
+
+// ── Usuario (círculo con la inicial y su menú) ──
+function mostrarUsuario(): void {
+  if (!currentProfile) return;
+  const nombre = currentProfile.nombre || currentProfile.email || '—';
+  $('user-name-pill').textContent = nombre;
+  $('usuario-ini').textContent = ((currentProfile.nombre?.[0] || '') + (currentProfile.apellido?.[0] || '')).toUpperCase() || '·';
+  $('usuario-nombre-completo').textContent = `${currentProfile.nombre || ''} ${currentProfile.apellido || ''}`.trim() || nombre;
+  $('usuario-email').textContent = currentProfile.email || '';
+  $('usuario-btn').setAttribute('aria-label', `Menú de ${nombre}: perfil, guía y salir`);
+}
+
+// Abre/cierra el menú del usuario. Sin argumento, alterna.
+function menuUsuario(abrir?: boolean): void {
+  const menu = document.getElementById('usuario-menu');
+  const btn = document.getElementById('usuario-btn');
+  if (!menu || !btn) return;
+  const ahora = abrir ?? menu.classList.contains('hidden');
+  menu.classList.toggle('hidden', !ahora);
+  btn.setAttribute('aria-expanded', String(ahora));
+  if (ahora) { navMas(false); (menu.querySelector('[role="menuitem"]:not(.hidden)') as HTMLElement | null)?.focus(); }
+}
+window.menuUsuario = menuUsuario;
+
+// Hoja "Más" de la barra de abajo (celular).
+function navMas(abrir?: boolean): void {
+  const hoja = document.getElementById('hoja-mas');
+  const btn = document.getElementById('nav-mas');
+  if (!hoja || !btn) return;
+  const ahora = abrir ?? hoja.classList.contains('hidden');
+  hoja.classList.toggle('hidden', !ahora);
+  $('hoja-fondo').classList.toggle('hidden', !ahora);
+  btn.setAttribute('aria-expanded', String(ahora));
+  if (ahora) { menuUsuario(false); (hoja.querySelector('[role="menuitem"]:not(.hidden)') as HTMLElement | null)?.focus(); }
+}
+window.navMas = navMas;
+
+// Escape o un toque afuera cierran los menús; flechas para recorrerlos.
+document.addEventListener('keydown', e => {
+  const abierto = ['usuario-menu', 'hoja-mas'].map(id => document.getElementById(id)).find(m => m && !m.classList.contains('hidden'));
+  if (!abierto) return;
+  if (e.key === 'Escape') {
+    const volver = abierto.id === 'usuario-menu' ? 'usuario-btn' : 'nav-mas';
+    menuUsuario(false); navMas(false);
+    document.getElementById(volver)?.focus();
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const items = [...abierto.querySelectorAll<HTMLElement>('[role="menuitem"]:not(.hidden)')];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  }
+});
+document.addEventListener('click', e => {
+  const t = e.target as HTMLElement;
+  if (!t.closest('.usuario')) menuUsuario(false);
+});
+
+// Aviso de vinculaciones pendientes en la barra de abajo.
+function actualizarAvisoVinculacion(): void {
+  const n = currentProfile ? contarMisPendientes() : 0;
+  const b = $('nav-badge-vinc');
+  b.textContent = n > 99 ? '99+' : String(n);
+  b.classList.toggle('hidden', n === 0);
+  b.closest('button')?.setAttribute('aria-label', n ? `Vinculación (${n} pendiente${n === 1 ? '' : 's'})` : 'Vinculación');
+}
 
 // Tarjeta de organización, compartida entre el Directorio y "Mis empresas".
 function renderOrgCard(o: Empresa): string {

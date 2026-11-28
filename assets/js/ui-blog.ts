@@ -219,7 +219,7 @@ function mediaHtml(p: BlogPostRow): string {
     const thumb = v.tipo === 'youtube' ? `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg` : '';
     return `<button class="bp-play" onclick="blogVideo(${p.id})" aria-label="Reproducir video">
       ${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : ''}
-      <span class="bp-play-icon"><i class="ti ti-player-play-filled"></i></span>
+      <span class="bp-play-icon"><i class="ti ti-player-play"></i></span>
       <span class="bp-play-fuente">${v.tipo === 'youtube' ? 'YouTube' : 'Vimeo'}</span></button>`;
   }
   return '';
