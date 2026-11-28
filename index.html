@@ -317,8 +317,19 @@
         </div>
         <input type="hidden" id="f-edit-id" value="">
 
+        <ol class="pasos-barra" id="pasos-barra" aria-label="Pasos del formulario">
+          <li><button type="button" data-paso="1" onclick="formPaso(1)"><span class="pb-num">1</span><span class="pb-txt">Empresa</span></button></li>
+          <li><button type="button" data-paso="2" onclick="formPaso(2)"><span class="pb-num">2</span><span class="pb-txt">Contacto</span></button></li>
+          <li><button type="button" data-paso="3" onclick="formPaso(3)"><span class="pb-num">3</span><span class="pb-txt">Ofrece</span></button></li>
+          <li><button type="button" data-paso="4" onclick="formPaso(4)"><span class="pb-num">4</span><span class="pb-txt">Necesita</span></button></li>
+          <li><button type="button" data-paso="5" onclick="formPaso(5)"><span class="pb-num">5</span><span class="pb-txt">Revisión</span></button></li>
+        </ol>
+
+        <section class="paso" data-paso="1" aria-labelledby="paso1-tit">
+        <h2 class="paso-titulo" id="paso1-tit" tabindex="-1"><span class="paso-de">Paso 1 de 5</span> Datos de la empresa</h2>
+
         <div class="form-group">
-          <label class="form-label">Tipo de organización</label>
+          <label class="form-label" for="f-tipo">Tipo de organización</label>
           <select class="form-select" id="f-tipo">
             <option value="Empresa">Empresa</option>
             <option value="Emprendedor/Egresado">Emprendedor / Egresado</option>
@@ -326,14 +337,14 @@
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">CUIT de la empresa *</label>
+          <label class="form-label" for="f-cuit">CUIT de la empresa *</label>
           <input class="form-input" id="f-cuit" type="text" placeholder="Ej: 30-71234567-9" oninput="checkCuit()">
           <div class="cuit-hint">El CUIT identifica unívocamente a cada empresa. No se puede registrar el mismo CUIT dos veces.</div>
           <div class="cuit-check" id="cuit-check"></div>
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">Nombre de la organización *</label>
+            <label class="form-label" for="f-nombre">Nombre de la organización *</label>
             <input class="form-input" id="f-nombre" type="text" placeholder="Ej: Tecmatik S.A.">
           </div>
         </div>
@@ -349,7 +360,7 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">Logo de la empresa</label>
+          <label class="form-label" for="f-logo">Logo de la empresa</label>
           <input type="file" id="f-logo" class="file-input" accept="image/png,image/jpeg,image/webp,image/gif" onchange="previewLogo()">
           <div class="logo-preview-wrap">
             <img id="logo-preview-img" class="logo-preview hidden" alt="logo preview">
@@ -357,12 +368,16 @@
           </div>
         </div>
 
+        </section>
+
+        <section class="paso" data-paso="2" aria-labelledby="paso2-tit" hidden>
+        <h2 class="paso-titulo" id="paso2-tit" tabindex="-1"><span class="paso-de">Paso 2 de 5</span> Contacto y ubicación</h2>
         <div class="form-section">Contacto de la organización</div>
         <div class="form-row">
-          <div class="form-group"><label class="form-label">Email</label><input class="form-input" id="f-email-org" type="email" placeholder="contacto@empresa.com"></div>
-          <div class="form-group"><label class="form-label">Teléfono</label><input class="form-input" id="f-tel" type="text" placeholder="+54 11 1234-5678"></div>
+          <div class="form-group"><label class="form-label" for="f-email-org">Email</label><input class="form-input" id="f-email-org" type="email" placeholder="contacto@empresa.com"></div>
+          <div class="form-group"><label class="form-label" for="f-tel">Teléfono</label><input class="form-input" id="f-tel" type="text" placeholder="+54 11 1234-5678"></div>
         </div>
-        <div class="form-group"><label class="form-label">Sitio web</label><input class="form-input" id="f-web" type="text" placeholder="https://www.empresa.com"></div>
+        <div class="form-group"><label class="form-label" for="f-web">Sitio web</label><input class="form-input" id="f-web" type="text" placeholder="https://www.empresa.com"></div>
 
         <div class="form-section">Ubicación</div>
         <div class="form-row">
@@ -393,12 +408,16 @@
 
         <div class="form-section">Referente graduado</div>
         <div class="form-row">
-          <div class="form-group"><label class="form-label">Nombre del referente</label><input class="form-input" id="f-referente" type="text"></div>
-          <div class="form-group"><label class="form-label">Cargo</label><input class="form-input" id="f-cargo" type="text"></div>
+          <div class="form-group"><label class="form-label" for="f-referente">Nombre del referente</label><input class="form-input" id="f-referente" type="text"></div>
+          <div class="form-group"><label class="form-label" for="f-cargo">Cargo</label><input class="form-input" id="f-cargo" type="text"></div>
         </div>
 
+        </section>
+
+        <section class="paso" data-paso="3" aria-labelledby="paso3-tit" hidden>
+        <h2 class="paso-titulo" id="paso3-tit" tabindex="-1"><span class="paso-de">Paso 3 de 5</span> Qué ofrece</h2>
         <div class="form-section">Descripción y servicios</div>
-        <div class="form-group"><label class="form-label">Descripción general</label><textarea class="form-input form-textarea" id="f-desc" placeholder="Actividad principal, mercados, trayectoria..."></textarea></div>
+        <div class="form-group"><label class="form-label" for="f-desc">Descripción general</label><textarea class="form-input form-textarea" id="f-desc" placeholder="Actividad principal, mercados, trayectoria..."></textarea></div>
         <div class="form-group">
           <label class="form-label">Servicios / Productos que ofrecés <span class="label-note">(categoría + subcategoría)</span></label>
           <div class="item-editor">
@@ -409,6 +428,7 @@
               <button type="button" class="btn-out" onclick="itemAgregar('oferta')"><i class="ti ti-plus"></i> Agregar</button>
             </div>
             <div class="quick-tags" id="ie-oferta-sugeridas"></div>
+            <div class="campo-error" id="ie-oferta-err" role="alert"></div>
             <div class="item-lista" id="ie-oferta-lista"></div>
           </div>
         </div>
@@ -418,7 +438,10 @@
           <div class="quick-tags" id="quick-instalaciones"></div>
           <div class="tag-iw" id="wrap-instalaciones"><input type="text" id="input-instalaciones" placeholder="Ej: Laboratorio, CNC..." onkeydown="addTag(event,'instalaciones')"></div>
         </div>
-        <div class="form-section">Necesidades</div>
+        </section>
+
+        <section class="paso" data-paso="4" aria-labelledby="paso4-tit" hidden>
+        <h2 class="paso-titulo" id="paso4-tit" tabindex="-1"><span class="paso-de">Paso 4 de 5</span> Qué necesita</h2>
         <div class="form-group">
           <label class="form-label">Necesidades sin proveedor <span class="label-note">(categoría + subcategoría)</span></label>
           <p class="hint-text hint-tight">El sistema te conecta con empresas que ofrecen la misma categoría. Si además coincide la subcategoría, es una coincidencia exacta.</p>
@@ -430,6 +453,7 @@
               <button type="button" class="btn-out" onclick="itemAgregar('necesidad')"><i class="ti ti-plus"></i> Agregar</button>
             </div>
             <div class="quick-tags" id="ie-necesidad-sugeridas"></div>
+            <div class="campo-error" id="ie-necesidad-err" role="alert"></div>
             <div class="item-lista" id="ie-necesidad-lista"></div>
           </div>
         </div>
@@ -439,11 +463,20 @@
           <div class="tag-iw" id="wrap-needs-covered"><input type="text" id="input-needs-covered" placeholder="Ej: Mantenimiento eléctrico..." onkeydown="addTag(event,'needs-covered')"></div>
         </div>
 
-        <div class="action-row action-row-wrap">
-          <button class="btn-prim" id="form-submit-btn" onclick="guardarOrg()"><i class="ti ti-check"></i> <span id="form-btn-label">Registrar empresa</span></button>
-          <button class="btn-out" onclick="cancelEdit()">Cancelar / Limpiar</button>
+        </section>
+
+        <section class="paso" data-paso="5" aria-labelledby="paso5-tit" hidden>
+        <h2 class="paso-titulo" id="paso5-tit" tabindex="-1"><span class="paso-de">Paso 5 de 5</span> Revisá antes de guardar</h2>
+        <div id="revision"></div>
+        </section>
+
+        <div class="form-msg" id="form-msg" role="status"></div>
+        <div class="pasos-nav">
+          <button type="button" class="btn-out" id="paso-atras" onclick="formAtras()"><i class="ti ti-arrow-left" aria-hidden="true"></i> Atrás</button>
+          <button type="button" class="btn-prim" id="paso-sig" onclick="formSiguiente()"><span id="paso-sig-txt">Siguiente</span> <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+          <button type="button" class="btn-prim hidden" id="form-submit-btn" onclick="guardarOrg()"><i class="ti ti-check" aria-hidden="true"></i> <span id="form-btn-label">Registrar empresa</span></button>
         </div>
-        <div class="form-msg" id="form-msg"></div>
+        <button type="button" class="form-cancelar" onclick="cancelEdit()">Cancelar / Limpiar</button>
       </div>
     </div>
 

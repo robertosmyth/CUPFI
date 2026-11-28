@@ -228,16 +228,37 @@ export interface DatosUbicacion {
 }
 
 // Lo que se guarda, o el motivo por el que todavía no se puede guardar.
+// Paso 1 del formulario: el sector (con el campo a marcar si falta).
+export function errorSector(): { campo: string; error: string } | null {
+  const sectorId = Number($s('f-sector-id').value) || null;
+  const sector2Id = Number($s('f-sector2-id').value) || null;
+  if (!sectorId) return { campo: 'f-sector-id', error: 'Elegí el sector de la organización.' };
+  if (sector2Id && sector2Id === sectorId) return { campo: 'f-sector2-id', error: 'El sector secundario tiene que ser distinto del principal.' };
+  return null;
+}
+
+// Paso 2: la localidad escrita tiene que salir de la lista oficial.
+export function errorLocalidad(): string | null {
+  const ciudad = $i('f-ciudad').value.trim();
+  if (esArgentina() && ciudad && !st.localidadId && !georefCaido && ciudad !== ciudadCargada) {
+    return 'Elegí la localidad de la lista que aparece al escribir (así queda bien ubicada en el mapa y en los filtros).';
+  }
+  return null;
+}
+
+// El mapa se dibuja mal si estaba oculto: al mostrar el paso 2 se acomoda.
+export function refrescarMapa(): void {
+  setTimeout(() => mapa?.invalidateSize(), 30);
+}
+
 export function leerUbicacion(): { datos: DatosUbicacion } | { error: string } {
   const sectorId = Number($s('f-sector-id').value) || null;
   const sector2Id = Number($s('f-sector2-id').value) || null;
-  if (!sectorId) return { error: 'Elegí el sector de la organización.' };
-  if (sector2Id && sector2Id === sectorId) return { error: 'El sector secundario tiene que ser distinto del principal.' };
+  const errS = errorSector();
+  if (errS) return { error: errS.error };
   const arg = esArgentina();
-  const ciudad = $i('f-ciudad').value.trim();
-  if (arg && ciudad && !st.localidadId && !georefCaido && ciudad !== ciudadCargada) {
-    return { error: 'Elegí la localidad de la lista que aparece al escribir (así queda bien ubicada en el mapa y en los filtros).' };
-  }
+  const errL = errorLocalidad();
+  if (errL) return { error: errL };
   const provinciaId = arg ? ($s('f-provincia-id').value || null) : null;
   return {
     datos: {
