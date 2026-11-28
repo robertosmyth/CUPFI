@@ -20,7 +20,7 @@ import { iniciarGuia, resetGuia } from './ui-guia.ts';
 import { anunciarPantalla, initA11y } from './a11y.ts';
 import { limpiarCache as limpiarCacheDirectorio } from './directorio.ts';
 import { initDirectorio, limpiarFiltrosDirectorio, nombreSector, puntosDelDirectorio, renderDirectorio, resetDirectorio, totalesRed } from './ui-directorio.ts';
-import { cargarUbicacion, initFormUbicacion, leerUbicacion, resetUbicacion } from './ui-ubicacion.ts';
+import { cargarUbicacion, errorLocalidad, errorSector, initFormUbicacion, leerUbicacion, refrescarMapa, resetUbicacion } from './ui-ubicacion.ts';
 import { renderGraduadosUI, resetGraduadosUI } from './ui-graduados.ts';
 import { renderAdminUI, resetAdminUI } from './ui-admin.ts';
 import { validarClave, urlSegura } from './seguridad.ts';
@@ -68,6 +68,9 @@ declare global {
     startEdit(id: number): void;
     cancelEdit(): void;
     guardarOrg(): Promise<void>;
+    formPaso(n: number, editar?: boolean): Promise<void>;
+    formSiguiente(): Promise<void>;
+    formAtras(): void;
     openEditUbicacion(id: number): void;
     itemCategoriaCambio(tipo: ItemTipo): void;
     itemAgregar(tipo: ItemTipo): void;
@@ -635,8 +638,12 @@ window.showScreen = function (name) {
   if (name === 'mapa') window.renderMapa().catch(e => console.error('No se pudo cargar el mapa:', e));
   if (name === 'mis-empresas') window.renderMias();
   if (name === 'registrar') {
-    if (!editingId) { prefillUser(); void cargarUbicacion(null); }
+    // La ubicación se prepara una sola vez por formulario nuevo: volver a
+    // esta pantalla a mitad de la carga no borra lo que ya se eligió.
+    if (!editingId && !formPreparado) { formPreparado = true; prefillUser(); void cargarUbicacion(null); }
     renderItemEditors();
+    if (pasoActual === 2) refrescarMapa();
+    if (pasoActual === 5) renderRevision();
   }
   if (name === 'admin') window.renderAdmin();
   if (name === 'webmaster') window.renderWebmaster();
@@ -1235,8 +1242,12 @@ window.startEdit = function (id) {
 
   $('cuit-check').textContent = '';
   $('form-msg').style.display = 'none';
+  // Al editar se abre directo en la revisión: se ve todo y se entra solo
+  // al bloque que se quiere cambiar.
+  pasoMax = 5; desdeRevision = false; pasoActual = 5;
   window.showScreen('registrar');
   void cargarUbicacion(o);
+  irPaso(5);
 };
 
 window.cancelEdit = function () {
@@ -1270,7 +1281,233 @@ function resetForm(): void {
   renderItemEditors();
   resetUbicacion();
   $('form-msg').style.display = 'none';
+  formPreparado = false;
+  pasoMax = 1; desdeRevision = false;
+  irPaso(1, false);
 }
+
+// ══════════════════════════════════════════════
+// FORMULARIO POR PASOS
+// ══════════════════════════════════════════════
+// 1 Empresa · 2 Contacto y ubicación · 3 Qué ofrece · 4 Qué necesita ·
+// 5 Revisión. Cada paso se revisa al avanzar y el error aparece junto al
+// campo. "Registrar empresa" está solo en la revisión.
+const PASOS = ['Datos de la empresa', 'Contacto y ubicación', 'Qué ofrece', 'Qué necesita', 'Revisión'];
+let pasoActual = 1;
+let pasoMax = 1;            // hasta dónde se puede saltar con la barra
+let desdeRevision = false;  // se entró a un paso con "Editar" desde la revisión
+let formPreparado = false;  // ubicación y datos del usuario ya cargados
+
+interface ErrorPaso { paso: number; campo: string; msg: string }
+
+function limpiarErrores(): void {
+  document.querySelectorAll<HTMLElement>('#screen-registrar [aria-invalid="true"]').forEach(el => {
+    el.removeAttribute('aria-invalid');
+    const prev = el.dataset.describedby;
+    if (prev) el.setAttribute('aria-describedby', prev); else el.removeAttribute('aria-describedby');
+  });
+  document.querySelectorAll('#screen-registrar .campo-error').forEach(e => { e.textContent = ''; });
+}
+
+function marcarError(campo: string, msg: string): void {
+  limpiarErrores();
+  const el = document.getElementById(campo);
+  if (!el) { showFormMsg(msg, 'err'); return; }
+  const id = `${campo}-err`;
+  let box = document.getElementById(id);
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'campo-error';
+    box.id = id;
+    box.setAttribute('role', 'alert');
+    const grupo = el.closest('.form-group');
+    (grupo || el.parentElement!).appendChild(box);
+  }
+  box.textContent = msg;
+  if (el.dataset.describedby === undefined) el.dataset.describedby = el.getAttribute('aria-describedby') || '';
+  el.setAttribute('aria-invalid', 'true');
+  el.setAttribute('aria-describedby', `${el.dataset.describedby} ${id}`.trim());
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+// Revisa un paso. Con `servidor`, el CUIT también se consulta en la base.
+async function errorDelPaso(n: number, servidor: boolean): Promise<ErrorPaso | null> {
+  if (n === 1) {
+    const nombre = $input('f-nombre').value.trim();
+    const cuitRaw = $input('f-cuit').value.trim();
+    const editId = $input('f-edit-id').value;
+    if (!cuitRaw) return { paso: 1, campo: 'f-cuit', msg: 'El CUIT es obligatorio.' };
+    if (!isValidCuit(cuitRaw)) return { paso: 1, campo: 'f-cuit', msg: 'El CUIT debe tener 11 dígitos.' };
+    const digits = normCuit(cuitRaw);
+    if (orgs.find(o => normCuit(o.cuit) === digits && String(o.id) !== editId)) {
+      return { paso: 1, campo: 'f-cuit', msg: 'Ya existe una empresa registrada con ese CUIT.' };
+    }
+    // Control en la base, contra todas las organizaciones (sql/017). Si la
+    // base no responde, alcanza con el índice único al guardar.
+    if (servidor && !(await Empresas.cuitDisponible(cuitRaw, editId ? Number(editId) : null).catch(() => true))) {
+      return { paso: 1, campo: 'f-cuit', msg: 'Ya existe una empresa registrada con ese CUIT.' };
+    }
+    if (!nombre) return { paso: 1, campo: 'f-nombre', msg: 'El nombre de la organización es obligatorio.' };
+    const sec = errorSector();
+    if (sec) return { paso: 1, campo: sec.campo, msg: sec.error };
+  }
+  if (n === 2) {
+    const web = $input('f-web').value.trim();
+    if (web && !isValidUrl(web)) return { paso: 2, campo: 'f-web', msg: 'El sitio web debe empezar con http:// o https://' };
+    const loc = errorLocalidad();
+    if (loc) return { paso: 2, campo: 'f-ciudad', msg: loc };
+  }
+  return null;
+}
+
+async function errorHasta(n: number, servidor: boolean): Promise<ErrorPaso | null> {
+  for (let i = 1; i <= n; i++) {
+    const e = await errorDelPaso(i, servidor);
+    if (e) return e;
+  }
+  return null;
+}
+
+function mostrarError(e: ErrorPaso): void {
+  if (e.paso !== pasoActual) irPaso(e.paso, false);
+  marcarError(e.campo, e.msg);
+}
+
+function irPaso(n: number, foco = true): void {
+  pasoActual = n;
+  pasoMax = Math.max(pasoMax, n);
+  limpiarErrores();
+  document.querySelectorAll<HTMLElement>('#screen-registrar .paso').forEach(sec => {
+    sec.hidden = Number(sec.dataset.paso) !== n;
+  });
+  document.querySelectorAll<HTMLButtonElement>('#pasos-barra button').forEach(b => {
+    const i = Number(b.dataset.paso);
+    b.classList.toggle('hecho', i <= pasoMax && i !== n);
+    b.disabled = i > pasoMax;
+    if (i === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    b.setAttribute('aria-label', `Paso ${i}: ${PASOS[i - 1]}${i === n ? ' (actual)' : ''}`);
+  });
+  $('paso-atras').classList.toggle('hidden', n === 1);
+  $('paso-sig').classList.toggle('hidden', n === 5);
+  $('form-submit-btn').classList.toggle('hidden', n !== 5);
+  $('paso-sig-txt').textContent = desdeRevision ? 'Volver a la revisión' : 'Siguiente';
+  if ($('form-msg').classList.contains('err')) $('form-msg').style.display = 'none';
+  if (n === 2) refrescarMapa();
+  if (n === 5) renderRevision();
+  if (foco && $('screen-registrar').classList.contains('active')) {
+    $(`paso${n}-tit`).focus({ preventScroll: true });
+    document.querySelector('#screen-registrar .section-header')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+}
+
+window.formSiguiente = async function () {
+  const btn = $button('paso-sig');
+  btn.disabled = true;
+  try {
+    const e = await errorDelPaso(pasoActual, true);
+    if (e) { mostrarError(e); return; }
+    if (desdeRevision) {
+      const antes = await errorHasta(4, false);
+      if (antes) { mostrarError(antes); return; }
+      desdeRevision = false;
+      irPaso(5);
+    } else {
+      irPaso(pasoActual + 1);
+    }
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+window.formAtras = function () {
+  if (pasoActual > 1) irPaso(pasoActual - 1);
+};
+
+// Barra de pasos y botones "Editar" de la revisión.
+window.formPaso = async function (n, editar = false) {
+  if (n === pasoActual) return;
+  if (n > pasoActual) {
+    // Para adelantarse hay que tener bien lo de los pasos que se saltean.
+    const e = await errorHasta(n - 1, false);
+    if (e && e.paso < n) { mostrarError(e); return; }
+  }
+  desdeRevision = editar && n < 5;
+  if (n === 5) desdeRevision = false;
+  irPaso(n);
+};
+
+// Al corregir un campo marcado, el aviso se va.
+document.addEventListener('input', e => {
+  const el = e.target as HTMLElement;
+  if (el.getAttribute?.('aria-invalid') === 'true' && el.closest('#screen-registrar')) limpiarErrores();
+});
+document.addEventListener('change', e => {
+  const el = e.target as HTMLElement;
+  if (el.getAttribute?.('aria-invalid') === 'true' && el.closest('#screen-registrar')) limpiarErrores();
+});
+
+function renderRevision(): void {
+  const v = (id: string) => (document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null)?.value.trim() || '';
+  const txtSel = (id: string) => { const s = $select(id); return s.value ? s.options[s.selectedIndex]?.text || '' : ''; };
+  const vacio = '<span class="rev-vacio">Sin completar</span>';
+  const fila = (k: string, val: string) => `<div class="rev-fila"><dt>${k}</dt><dd>${val || vacio}</dd></div>`;
+  const tagsHtml = (lista: string[], cls: string) => lista.length
+    ? `<div class="rev-tags">${lista.map(t => `<span class="rtag ${cls}">${esc(t)}</span>`).join('')}</div>` : vacio;
+  const items = (tipo: ItemTipo) => formItems.filter(i => i.tipo === tipo);
+  const bloque = (n: number, titulo: string, cuerpo: string) => `
+    <div class="rev-bloque">
+      <div class="rev-cab"><h3>${titulo}</h3>
+        <button type="button" class="rev-editar" onclick="formPaso(${n}, true)" aria-label="Editar ${titulo}"><i class="ti ti-pencil" aria-hidden="true"></i> Editar</button></div>
+      <dl>${cuerpo}</dl>
+    </div>`;
+
+  const ofertas = items('oferta');
+  const necesidades = items('necesidad');
+  const avisos: string[] = [];
+  if (!ofertas.length && !necesidades.length) {
+    avisos.push('Sin servicios ni necesidades cargados, esta empresa <b>no va a generar vinculaciones</b>.');
+  } else if (!necesidades.length) {
+    avisos.push('Sin necesidades sin proveedor, no vas a recibir sugerencias de empresas que te puedan proveer.');
+  } else if (!ofertas.length) {
+    avisos.push('Sin servicios o productos cargados, no vas a aparecer como proveedor para otras empresas.');
+  }
+  if (formItems.some(i => i.revisar)) avisos.push('Hay ítems marcados para revisar (vinieron del formato anterior): revisá su categoría.');
+  const faltan = [
+    !v('f-email-org') && 'email de contacto',
+    !(currentLogoFile || currentLogoUrl) && 'logo',
+    !v('f-desc') && 'descripción',
+    !v('f-ciudad') && 'localidad',
+  ].filter(Boolean) as string[];
+  const opcionales = faltan.length
+    ? `<p class="rev-info"><i class="ti ti-info-circle" aria-hidden="true"></i> Opcional, pero ayuda a que te encuentren: ${faltan.join(', ')}.</p>` : '';
+
+  const sectores = [txtSel('f-sector-id'), txtSel('f-sector2-id')].filter(x => x && !/^Ninguno|^Elegí/.test(x));
+  const provincia = $select('f-provincia-id').classList.contains('hidden') || !$select('f-provincia-id').value
+    ? v('f-provincia') : txtSel('f-provincia-id');
+  const ubic = [v('f-calle'), v('f-ciudad'), provincia, v('f-pais')].filter(Boolean).map(esc).join(', ');
+  const logo = currentLogoFile || currentLogoUrl
+    ? `<img class="rev-logo" src="${esc($img('logo-preview-img').src)}" alt="Logo cargado">` : '';
+  const referente = [v('f-referente'), v('f-cargo')].filter(Boolean).map(esc).join(' · ');
+
+  $('revision').innerHTML = `
+    ${avisos.map(a => `<p class="rev-aviso"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <span>${a}</span></p>`).join('')}
+    ${opcionales}
+    ${bloque(1, 'Datos de la empresa',
+      fila('Tipo', esc(txtSel('f-tipo'))) + fila('CUIT', esc(v('f-cuit'))) + fila('Nombre', esc(v('f-nombre')))
+      + fila(sectores.length > 1 ? 'Sectores' : 'Sector', sectores.map(esc).join(' · ')) + fila('Logo', logo))}
+    ${bloque(2, 'Contacto y ubicación',
+      fila('Email', esc(v('f-email-org'))) + fila('Teléfono', esc(v('f-tel'))) + fila('Sitio web', esc(v('f-web')))
+      + fila('Ubicación', ubic) + fila('Referente', referente))}
+    ${bloque(3, 'Qué ofrece',
+      fila('Descripción', v('f-desc') ? `<span class="rev-desc">${esc(v('f-desc'))}</span>` : '')
+      + fila('Servicios / productos', tagsHtml(ofertas.map(itemLabel), 'rt-o'))
+      + fila('Instalaciones', tagsHtml(tags.instalaciones, 'rt-i')))}
+    ${bloque(4, 'Qué necesita',
+      fila('Sin proveedor', tagsHtml(necesidades.map(itemLabel), 'rt-nu'))
+      + fila('Cubiertas con proveedores', tagsHtml(tags['needs-covered'], 'rt-nc')))}`;
+}
+irPaso(1, false);
 
 // ══════════════════════════════════════════════
 // GUARDAR EMPRESA (Supabase real)
@@ -1284,26 +1521,17 @@ window.guardarOrg = async function () {
   const nombre = $input('f-nombre').value.trim();
   const cuitRaw = $input('f-cuit').value.trim();
   const webRaw = $input('f-web').value.trim();
-
-  if (!nombre) { showFormMsg('El nombre de la organización es obligatorio.', 'err'); return; }
-  if (!cuitRaw) { showFormMsg('El CUIT es obligatorio.', 'err'); return; }
-  if (!isValidCuit(cuitRaw)) { showFormMsg('El CUIT debe tener 11 dígitos.', 'err'); return; }
   const editId = $input('f-edit-id').value;
-  const digits = normCuit(cuitRaw);
-  if (orgs.find(o => normCuit(o.cuit) === digits && String(o.id) !== editId)) {
-    showFormMsg('Ya existe una empresa registrada con ese CUIT.', 'err'); return;
-  }
-  // Control en la base, contra todas las organizaciones (sql/017). Si la
-  // base todavía no lo tiene, alcanza con el índice único al guardar.
-  if (!(await Empresas.cuitDisponible(cuitRaw, editId ? Number(editId) : null).catch(() => true))) {
-    showFormMsg('Ya existe una empresa registrada con ese CUIT.', 'err'); return;
-  }
-  if (webRaw && !isValidUrl(webRaw)) { showFormMsg('El sitio web debe empezar con http:// o https://', 'err'); return; }
-  const ubic = leerUbicacion();
-  if ('error' in ubic) { showFormMsg(ubic.error, 'err'); return; }
 
   const submitBtn = $button('form-submit-btn');
   submitBtn.disabled = true;
+  // Se revisan todos los pasos otra vez (el CUIT, también en la base): si
+  // algo falla, se abre ese paso con el error junto al campo.
+  const err = await errorHasta(4, true);
+  if (err) { submitBtn.disabled = false; mostrarError(err); return; }
+  const ubic = leerUbicacion();
+  if ('error' in ubic) { submitBtn.disabled = false; showFormMsg(ubic.error, 'err'); return; }
+
   try {
     let logoUrl = currentLogoUrl;
     if (currentLogoFile) {
@@ -1392,6 +1620,7 @@ function showFormMsg(msg: string, type: 'err' | 'ok'): void {
 // Ubicación (localidad oficial + calle + marcador), igual que al editar.
 window.openEditUbicacion = function (id) {
   window.startEdit(id);
+  void window.formPaso(2, true);
   setTimeout(() => document.getElementById('f-ciudad')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 120);
 };
 
@@ -1444,9 +1673,14 @@ function renderItemLista(tipo: ItemTipo): void {
 
 function agregarItem(tipo: ItemTipo, subRaw: string): void {
   const cat = categoriaSeleccionada(tipo);
-  if (!cat) { showFormMsg('Elegí primero una categoría.', 'err'); return; }
+  const errItem = (msg: string, campo: string) => {
+    $(`ie-${tipo}-err`).textContent = msg;
+    document.getElementById(campo)?.focus();
+  };
+  if (!cat) { errItem('Elegí primero una categoría.', `ie-${tipo}-cat`); return; }
   const sub = subRaw.trim().replace(/\s+/g, ' ').slice(0, 120);
-  if (cat.esOtros && !sub) { showFormMsg('En "Otros" describí qué es en el campo de subcategoría.', 'err'); return; }
+  if (cat.esOtros && !sub) { errItem('En "Otros" describí qué es en el campo de subcategoría.', `ie-${tipo}-sub`); return; }
+  $(`ie-${tipo}-err`).textContent = '';
   const dup = formItems.some(i => i.tipo === tipo && i.categoriaId === cat.id && normalizeTagKey(i.subcategoria) === normalizeTagKey(sub));
   if (!dup) formItems.push({ tipo, categoriaId: cat.id, subcategoria: sub, revisar: false });
   $('form-msg').style.display = 'none';
