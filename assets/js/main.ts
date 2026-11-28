@@ -2,7 +2,8 @@
 // CUPFI · Red de Vinculación Empresarial FI-UNLZ
 // App principal: conecta la UI con Supabase (auth real + datos reales)
 // ══════════════════════════════════════════════
-import '@tabler/icons-webfont/dist/tabler-icons.min.css';
+// Solo los íconos que se usan (generado por scripts/iconos.py).
+import '../css/iconos.css';
 import type * as LeafletTypes from 'leaflet';
 import * as Auth from './auth.ts';
 import * as Empresas from './empresas.ts';

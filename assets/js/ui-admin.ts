@@ -42,7 +42,7 @@ function filaEmpresa(o: EmpresaResultado): string {
   return `<tr>
     <td>${logo}</td>
     <td><strong>${esc(o.nombre)}</strong></td>
-    <td class="muted-sm">${esc(o.cuit)}</td>
+    <td class="muted-sm nowrap">${esc(o.cuit)}</td>
     <td class="td-sm">${esc(sec || '—')}</td>
     <td class="td-sm">${esc(o.referente || '—')}</td>
     <td class="td-sm">${esc([o.ciudad, o.provincia].filter(Boolean).join(', ') || '—')}${o.lat == null ? ' <span class="muted-sm" title="Sin punto en el mapa">· sin mapa</span>' : ''}</td>
