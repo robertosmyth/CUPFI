@@ -1,80 +1,108 @@
 // ══════════════════════════════════════════════
 // Página principal: la escena animada de la red
 // ══════════════════════════════════════════════
-// Cuenta, sin palabras de más, lo que hace el sistema: una empresa
-// necesita algo, otra de la red lo ofrece, la red las vincula y las dos
-// aceptan. Se repite con distintas categorías (las más pedidas en la red,
-// si están disponibles).
+// Cuenta en tres momentos lo que hace el sistema:
+//   1. Una empresa publica lo que necesita.
+//   2. La red busca quién lo ofrece (una onda recorre las empresas).
+//   3. La que lo ofrece se enciende, se conectan y conversan.
+// Se repite con distintas categorías (las más pedidas en la red, si están).
 //
-// Accesibilidad: el SVG tiene título; hay botón para pausar (WCAG 2.2.2);
-// con "reducir movimiento" se muestra una sola escena quieta; se detiene
-// cuando no está a la vista o la pestaña está oculta.
+// Accesibilidad: la escena tiene una descripción; hay botón para pausar
+// (WCAG 2.2.2); con "reducir movimiento" se muestra el final, quieto; se
+// detiene cuando no está a la vista o la pestaña está oculta.
 
 const NS = 'http://www.w3.org/2000/svg';
-const NODOS: [number, number][] = [
-  [70, 92], [196, 58], [326, 96], [102, 226], [222, 186], [338, 236], [176, 292],
+const ANCHO = 420, ALTO = 400;
+
+// Empresas de la red, en ronda: posición (en el dibujo de 420×400) e ícono
+// de su rubro. Las de arriba muestran su tarjeta arriba y las de abajo,
+// abajo; la conexión cruza el centro, que queda libre para "¡Vinculadas!".
+const NODOS: { x: number; y: number; ico: string }[] = [
+  { x: 64, y: 168, ico: 'ti-settings' },              // metalmecánica
+  { x: 208, y: 120, ico: 'ti-flask' },                // laboratorio
+  { x: 352, y: 162, ico: 'ti-bolt' },                 // electricidad
+  { x: 70, y: 282, ico: 'ti-truck' },                 // logística
+  { x: 212, y: 304, ico: 'ti-cpu' },                  // tecnología
+  { x: 348, y: 278, ico: 'ti-helmet' },               // construcción
 ];
-// Vecinos cercanos: las líneas tenues de fondo (la red).
-const RED: [number, number][] = [[0, 1], [1, 2], [0, 3], [0, 4], [1, 4], [2, 4], [2, 5], [3, 4], [4, 5], [3, 6], [4, 6], [5, 6]];
-// Pares que se vinculan (lejanos entre sí, para que la línea se vea).
-const PARES: [number, number][] = [[0, 5], [3, 2], [6, 1], [5, 0], [2, 3], [1, 6]];
-const BASE = ['Soldadura TIG', 'Mecanizado CNC', 'Ensayos de materiales', 'Mantenimiento eléctrico', 'Metrología', 'Tratamientos superficiales'];
+const ARRIBA = new Set([0, 1, 2]);
+// Vecinos: las líneas tenues de fondo (la red).
+const RED: [number, number][] = [[0, 1], [1, 2], [2, 5], [5, 4], [4, 3], [3, 0], [0, 4], [1, 3], [1, 5], [2, 4]];
+// Pares que se vinculan: siempre una de arriba con una de abajo.
+const PARES: [number, number][] = [[3, 2], [0, 5], [4, 1], [5, 0], [1, 4], [2, 3]];
+const BASE = ['Ensayos de materiales', 'Mecanizado CNC', 'Soldadura TIG', 'Mantenimiento eléctrico', 'Metrología', 'Logística'];
+const CHARLA = ['¡Hola! ¿Coordinamos una visita?', '¡Hola! Te paso una propuesta.', '¡Hola! ¿Cuándo lo necesitan?'];
 
 let categorias = [...BASE];
-let svg: SVGSVGElement | null = null;
-let capa: SVGGElement | null = null;
+let raiz: HTMLElement | null = null;
+let lineas: SVGGElement | null = null;
 let timers: number[] = [];
+let animando = 0;
 let ciclo = 0;
 let pausada = false;
 let visible = true;
 let corriendo = false;
 const reducir = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, padre?: Element): SVGElementTagNameMap[K] {
+function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, padre?: Element): SVGElementTagNameMap[K] {
   const e = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
   if (padre) padre.appendChild(e);
   return e;
 }
+const pct = (v: number, total: number) => `${(v / total) * 100}%`;
 
-function dibujarFondo(s: SVGSVGElement): void {
-  const fondo = el('g', { class: 'pt-fondo', 'aria-hidden': 'true' }, s);
+function dibujarBase(r: HTMLElement): void {
+  const svg = svgEl('svg', { viewBox: `0 0 ${ANCHO} ${ALTO}`, class: 'pt-viva-svg', 'aria-hidden': 'true' }, r);
+  const fondo = svgEl('g', { class: 'pt-fondo' }, svg);
   for (const [a, b] of RED) {
-    el('line', { x1: NODOS[a][0], y1: NODOS[a][1], x2: NODOS[b][0], y2: NODOS[b][1], class: 'pt-hilo' }, fondo);
+    svgEl('line', { x1: NODOS[a].x, y1: NODOS[a].y, x2: NODOS[b].x, y2: NODOS[b].y, class: 'pt-hilo' }, fondo);
   }
-  NODOS.forEach(([x, y], i) => {
-    const g = el('g', { class: 'pt-nodo', id: `pt-n${i}`, transform: `translate(${x} ${y})` }, fondo);
-    el('circle', { r: 21, class: 'pt-nodo-c' }, g);
-    // Edificio simple
-    el('path', { d: 'M-8 9 V-7 L0 -11 L8 -7 V9 Z', class: 'pt-edif' }, g);
-    for (const [dx, dy] of [[-4, -4], [2, -4], [-4, 1], [2, 1]]) el('rect', { x: dx, y: dy, width: 2.6, height: 2.6, class: 'pt-vent' }, g);
+  lineas = svgEl('g', { class: 'pt-lineas' }, svg);
+  NODOS.forEach((n, i) => {
+    const d = document.createElement('span');
+    d.className = 'pt-nodo';
+    d.id = `pt-n${i}`;
+    d.style.left = pct(n.x, ANCHO);
+    d.style.top = pct(n.y, ALTO);
+    d.innerHTML = `<i class="ti ${n.ico}" aria-hidden="true"></i>`;
+    r.appendChild(d);
   });
-  capa = el('g', { class: 'pt-capa', 'aria-hidden': 'true' }, s);
 }
 
-// Globo con texto: "Necesita" (ámbar) u "Ofrece" (claro).
-function globo(x: number, y: number, titulo: string, texto: string, tipo: 'nec' | 'ofe'): SVGGElement {
-  const g = el('g', { class: `pt-globo pt-globo--${tipo}` }, capa!);
-  const t1 = el('text', { x: 0, y: -2, class: 'pt-globo-t1' }, g); t1.textContent = titulo;
-  const t2 = el('text', { x: 0, y: 15, class: 'pt-globo-t2' }, g); t2.textContent = texto;
-  const ancho = Math.max(t1.getComputedTextLength(), t2.getComputedTextLength()) + 22;
-  const alto = 40;
-  // Que no se salga del dibujo
-  const cx = Math.min(400 - ancho / 2 - 4, Math.max(ancho / 2 + 4, x));
-  const arriba = y > 80;
-  const cy = arriba ? y - 30 - alto / 2 : y + 30 + alto / 2;
-  const r = el('rect', { x: -ancho / 2, y: -alto / 2 - 4, width: ancho, height: alto, rx: 9 }, g);
-  g.insertBefore(r, t1);
-  t1.setAttribute('y', '-6'); t2.setAttribute('y', '11');
-  g.setAttribute('transform', `translate(${cx} ${cy})`);
-  return g;
+function momento(m: number): void {
+  document.querySelectorAll('.pt-momentos li').forEach(li => li.classList.toggle('activo', Number((li as HTMLElement).dataset.m) <= m && m > 0));
+  document.querySelectorAll('.pt-momentos li').forEach(li => li.classList.toggle('actual', Number((li as HTMLElement).dataset.m) === m));
+}
+
+// Tarjeta junto a una empresa ("Necesita" / "Ofrece"), sin salirse del dibujo.
+function tarjeta(i: number, tipo: 'nec' | 'ofe', titulo: string, texto: string): HTMLElement {
+  const n = NODOS[i];
+  const t = document.createElement('div');
+  t.className = `pt-globo pt-globo--${tipo}`;
+  t.innerHTML = `<span class="pt-globo-t1"><i class="ti ${tipo === 'nec' ? 'ti-clipboard-list' : 'ti-tool'}" aria-hidden="true"></i> ${titulo}</span><span class="pt-globo-t2"></span>`;
+  t.querySelector('.pt-globo-t2')!.textContent = texto;
+  raiz!.appendChild(t);
+  const w = raiz!.clientWidth, h = raiz!.clientHeight;
+  const cx = (n.x / ANCHO) * w, cy = (n.y / ALTO) * h;
+  const tw = t.offsetWidth, th = t.offsetHeight;
+  const arriba = ARRIBA.has(i);
+  const left = Math.min(w - tw - 2, Math.max(2, cx - tw / 2));
+  const r = (w * 0.13) / 2 + 8; // radio del círculo + aire
+  const top = arriba ? cy - r - th : cy + r;
+  t.style.left = `${left}px`;
+  t.style.top = `${Math.max(0, Math.min(h - th, top))}px`;
+  return t;
 }
 
 function limpiar(): void {
   timers.forEach(t => clearTimeout(t));
   timers = [];
-  if (capa) capa.innerHTML = '';
-  svg?.querySelectorAll('.pt-nodo').forEach(n => n.classList.remove('pt-nodo--nec', 'pt-nodo--ofe', 'pt-nodo--ok'));
+  cancelAnimationFrame(animando);
+  raiz?.querySelectorAll('.pt-globo, .pt-sello, .pt-charla').forEach(e => e.remove());
+  if (lineas) lineas.innerHTML = '';
+  raiz?.querySelectorAll('.pt-nodo').forEach(n => n.classList.remove('pt-nodo--nec', 'pt-nodo--ofe', 'pt-nodo--ok', 'pt-nodo--scan'));
+  momento(0);
 }
 
 function luego(ms: number, fn: () => void): void {
@@ -82,42 +110,93 @@ function luego(ms: number, fn: () => void): void {
 }
 
 function escena(i: number, quieta = false): void {
-  if (!svg || !capa) return;
+  if (!raiz || !lineas) return;
   limpiar();
   const [a, b] = PARES[i % PARES.length];
   const cat = categorias[i % categorias.length];
-  const [ax, ay] = NODOS[a]; const [bx, by] = NODOS[b];
-  const nA = svg.querySelector(`#pt-n${a}`)!; const nB = svg.querySelector(`#pt-n${b}`)!;
+  const A = NODOS[a], B = NODOS[b];
+  const nA = raiz.querySelector<HTMLElement>(`#pt-n${a}`)!;
+  const nB = raiz.querySelector<HTMLElement>(`#pt-n${b}`)!;
   // Curva entre las dos empresas
-  const mx = (ax + bx) / 2, my = (ay + by) / 2;
-  const cxp = mx + (ay - by) * 0.25, cyp = my + (bx - ax) * 0.25;
-  const camino = el('path', { d: `M${ax} ${ay} Q${cxp} ${cyp} ${bx} ${by}`, class: 'pt-enlace' }, capa);
+  const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+  const cx = mx + (A.y - B.y) * 0.22, cy = my + (B.x - A.x) * 0.22;
+  const camino = svgEl('path', { d: `M${A.x} ${A.y} Q${cx} ${cy} ${B.x} ${B.y}`, class: 'pt-enlace' }, lineas);
   const largo = camino.getTotalLength();
   camino.style.strokeDasharray = String(largo);
   camino.style.strokeDashoffset = String(largo);
+  // Onda de búsqueda que sale de la empresa que necesita
+  const onda = svgEl('circle', { cx: A.x, cy: A.y, r: 22, class: 'pt-onda' }, lineas);
+  const chispa = svgEl('circle', { cx: A.x, cy: A.y, r: 6, class: 'pt-chispa' }, lineas);
   const medio = camino.getPointAtLength(largo / 2);
+  // "¡Vinculadas!" va en el medio de la conexión (el centro queda libre).
+  const sx = medio.x, sy = medio.y;
 
   const pasos: [number, () => void][] = [
-    [0, () => { nA.classList.add('pt-nodo--nec'); globo(ax, ay, 'Necesita', cat, 'nec').classList.add('pt-ver'); }],
-    [1000, () => { nB.classList.add('pt-nodo--ofe'); globo(bx, by, 'Ofrece', cat, 'ofe').classList.add('pt-ver'); }],
-    [2000, () => { camino.style.strokeDashoffset = '0'; }],
-    [3100, () => {
-      const g = el('g', { class: 'pt-sello', transform: `translate(${medio.x} ${medio.y})` }, capa!);
-      el('circle', { r: 15 }, g);
-      el('path', { d: 'M-6 0 L-1.5 4.5 L6.5 -4', class: 'pt-tilde' }, g);
+    [0, () => { momento(1); nA.classList.add('pt-nodo--nec'); tarjeta(a, 'nec', 'Necesita', cat).classList.add('pt-ver'); }],
+    [1300, () => {
+      momento(2);
+      onda.classList.add('pt-onda--sale');
+      // Las empresas se encienden a medida que la onda las alcanza.
+      NODOS.forEach((n, k) => {
+        if (k === a) return;
+        const dist = Math.hypot(n.x - A.x, n.y - A.y);
+        luego(dist * 3.2, () => {
+          const el = raiz?.querySelector(`#pt-n${k}`);
+          el?.classList.add('pt-nodo--scan');
+          luego(380, () => el?.classList.remove('pt-nodo--scan'));
+        });
+      });
+    }],
+    [2900, () => { momento(3); nB.classList.add('pt-nodo--ofe'); tarjeta(b, 'ofe', 'Ofrece', cat).classList.add('pt-ver'); }],
+    [3500, () => {
+      camino.style.strokeDashoffset = '0';
+      // Una luz viaja por la conexión
+      const t0 = performance.now();
+      const viaje = (t: number) => {
+        const k = Math.min(1, (t - t0) / 1000);
+        const p = camino.getPointAtLength(largo * k);
+        chispa.setAttribute('cx', String(p.x)); chispa.setAttribute('cy', String(p.y));
+        chispa.style.opacity = k < 1 ? '1' : '0';
+        if (k < 1) animando = requestAnimationFrame(viaje);
+      };
+      animando = requestAnimationFrame(viaje);
+    }],
+    [4600, () => {
       nA.classList.add('pt-nodo--ok'); nB.classList.add('pt-nodo--ok');
-      requestAnimationFrame(() => g.classList.add('pt-ver'));
+      const s = document.createElement('div');
+      s.className = 'pt-sello';
+      s.innerHTML = '<i class="ti ti-circle-check" aria-hidden="true"></i> ¡Vinculadas!';
+      s.style.left = pct(sx, ANCHO); s.style.top = pct(sy, ALTO);
+      raiz!.appendChild(s);
+      requestAnimationFrame(() => s.classList.add('pt-ver'));
+    }],
+    [5600, () => {
+      // "¡Vinculadas!" deja lugar al primer mensaje del chat, en el mismo lugar.
+      raiz!.querySelector('.pt-sello')?.classList.add('pt-salir');
+      const c = document.createElement('div');
+      c.className = 'pt-charla';
+      c.innerHTML = '<i class="ti ti-message-circle" aria-hidden="true"></i> ';
+      c.append(CHARLA[i % CHARLA.length]);
+      raiz!.appendChild(c);
+      const w = raiz!.clientWidth, h = raiz!.clientHeight;
+      const cw = c.offsetWidth, ch = c.offsetHeight;
+      c.style.left = `${Math.min(w - cw - 2, Math.max(2, (sx / ANCHO) * w - cw / 2))}px`;
+      c.style.top = `${(sy / ALTO) * h - ch / 2}px`;
+      requestAnimationFrame(() => c.classList.add('pt-ver'));
     }],
   ];
   if (quieta) {
     camino.style.transition = 'none';
-    pasos.forEach(([, fn]) => fn());
-    capa.querySelectorAll('.pt-globo, .pt-sello').forEach(g => g.classList.add('pt-ver'));
+    camino.style.strokeDashoffset = '0';
+    pasos.filter((_, k) => k !== 1 && k !== 3 && k !== 5).forEach(([, fn]) => fn());
+    raiz.querySelectorAll('.pt-globo, .pt-sello, .pt-charla').forEach(g => g.classList.add('pt-ver'));
+    chispa.style.opacity = '0';
+    document.querySelectorAll('.pt-momentos li').forEach(li => li.classList.add('activo'));
     return;
   }
   pasos.forEach(([ms, fn]) => luego(ms, fn));
-  luego(5600, () => { capa?.querySelectorAll('.pt-globo, .pt-sello, .pt-enlace').forEach(g => g.classList.add('pt-salir')); });
-  luego(6200, () => { if (corriendo) { ciclo++; escena(ciclo); } });
+  luego(7600, () => { raiz?.querySelectorAll('.pt-globo, .pt-sello, .pt-charla').forEach(g => g.classList.add('pt-salir')); camino.classList.add('pt-salir'); });
+  luego(8200, () => { if (corriendo) { ciclo++; escena(ciclo); } });
 }
 
 function arrancar(): void {
@@ -138,10 +217,10 @@ export function usarCategorias(nombres: string[]): void {
 }
 
 export function iniciarEscena(): void {
-  svg = document.getElementById('pt-svg') as SVGSVGElement | null;
-  if (!svg || svg.dataset.lista) return;
-  svg.dataset.lista = '1';
-  dibujarFondo(svg);
+  raiz = document.getElementById('pt-viva');
+  if (!raiz || raiz.dataset.lista) return;
+  raiz.dataset.lista = '1';
+  dibujarBase(raiz);
   const btn = document.getElementById('pt-pausa');
   if (reducir()) {
     btn?.classList.add('hidden');
@@ -151,7 +230,7 @@ export function iniciarEscena(): void {
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
     if (visible) arrancar(); else if (corriendo) detener();
-  }, { threshold: 0.2 }).observe(svg);
+  }, { threshold: 0.2 }).observe(raiz);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (corriendo) detener(); } else arrancar(); });
   arrancar();
 }

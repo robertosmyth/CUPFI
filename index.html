@@ -57,11 +57,15 @@
         </div>
       </div>
       <figure class="pt-escena">
-        <svg id="pt-svg" viewBox="0 0 400 340" role="img" aria-labelledby="pt-svg-t">
-          <title id="pt-svg-t">Animación: una empresa necesita un servicio, otra de la red lo ofrece y la red las vincula.</title>
-        </svg>
-        <figcaption class="sr-only">Ejemplo de cómo la red sugiere una vinculación entre dos empresas.</figcaption>
-        <button type="button" class="pt-pausa" id="pt-pausa" aria-pressed="false" onclick="pausarEscena()"><i class="ti ti-player-pause" aria-hidden="true"></i> <span>Pausar animación</span></button>
+        <div class="pt-viva" id="pt-viva" role="img" aria-label="Animación: una empresa publica lo que necesita, la red busca quién lo ofrece y las dos empresas se vinculan."></div>
+        <figcaption class="pt-pie-escena">
+          <ol class="pt-momentos" aria-hidden="true">
+            <li data-m="1"><span>1</span> Publica lo que necesita</li>
+            <li data-m="2"><span>2</span> La red busca quién lo ofrece</li>
+            <li data-m="3"><span>3</span> Se vinculan y conversan</li>
+          </ol>
+          <button type="button" class="pt-pausa" id="pt-pausa" aria-pressed="false" onclick="pausarEscena()"><i class="ti ti-player-pause" aria-hidden="true"></i> <span>Pausar animación</span></button>
+        </figcaption>
       </figure>
     </div>
   </section>
