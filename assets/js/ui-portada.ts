@@ -122,6 +122,10 @@ function escena(i: number, quieta = false): void {
   const cx = mx + (A.y - B.y) * 0.22, cy = my + (B.x - A.x) * 0.22;
   const camino = svgEl('path', { d: `M${A.x} ${A.y} Q${cx} ${cy} ${B.x} ${B.y}`, class: 'pt-enlace' }, lineas);
   const largo = camino.getTotalLength();
+  // Oculta hasta que se dibuja: si no, al empezar se veía la línea
+  // "deshacerse" (la transición iba de 0 al largo).
+  camino.style.transition = 'none';
+  camino.style.visibility = 'hidden';
   camino.style.strokeDasharray = String(largo);
   camino.style.strokeDashoffset = String(largo);
   // Onda de búsqueda que sale de la empresa que necesita
@@ -149,6 +153,9 @@ function escena(i: number, quieta = false): void {
     }],
     [2900, () => { momento(3); nB.classList.add('pt-nodo--ofe'); tarjeta(b, 'ofe', 'Ofrece', cat).classList.add('pt-ver'); }],
     [3500, () => {
+      camino.style.visibility = 'visible';
+      camino.style.transition = '';
+      void camino.getBoundingClientRect(); // que arranque desde oculta
       camino.style.strokeDashoffset = '0';
       // Una luz viaja por la conexión
       const t0 = performance.now();
@@ -186,7 +193,7 @@ function escena(i: number, quieta = false): void {
     }],
   ];
   if (quieta) {
-    camino.style.transition = 'none';
+    camino.style.visibility = 'visible';
     camino.style.strokeDashoffset = '0';
     pasos.filter((_, k) => k !== 1 && k !== 3 && k !== 5).forEach(([, fn]) => fn());
     raiz.querySelectorAll('.pt-globo, .pt-sello, .pt-charla').forEach(g => g.classList.add('pt-ver'));
