@@ -163,7 +163,10 @@ export async function pintarMapaZonas(idMapa: string, r: ResumenRed, cargarLeafl
   const L = await cargarLeaflet();
   mapas.get(idMapa)?.remove();
   const angosto = el.clientWidth < 520; // celular: burbujas más chicas y "Además" debajo del mapa
-  const mapa = L.map(el, { scrollWheelZoom: false, keyboard: false, zoomControl: false, attributionControl: true, zoomSnap: 0.25 });
+  // Zoom con botones + / − y con dos dedos; la rueda del mouse queda
+  // apagada para que la página no haga zoom sin querer al bajar.
+  const mapa = L.map(el, { scrollWheelZoom: false, keyboard: false, zoomControl: false, attributionControl: true, zoomSnap: 0.25, minZoom: 4 });
+  L.control.zoom({ position: 'topright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(mapa);
   mapas.set(idMapa, mapa);
   mapa.attributionControl.setPrefix(false);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {

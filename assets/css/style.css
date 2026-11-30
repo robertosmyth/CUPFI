@@ -903,7 +903,7 @@ body.sin-scroll{overflow:hidden;}
 
 /* ── Página principal (sin sesión) ────────────────────── */
 .auth-wrap{flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0;background:#f6f5fd;}
-.pt-barra{background:#24138c;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px max(16px,calc((100% - 1120px)/2));}
+.pt-barra{background:#24138c;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px max(16px,calc((100% - 1120px)/2));position:sticky;top:0;z-index:100;box-shadow:0 2px 12px rgba(20,10,70,.25);}
 .pt-marca{display:flex;align-items:center;gap:10px;}
 .pt-marca svg polygon{opacity:.95;}
 .pt-marca b{display:block;font-size:16px;font-weight:700;line-height:1.2;}
@@ -998,7 +998,7 @@ body.sin-scroll{overflow:hidden;}
 .rf--celeste{background:#e3f0ff;color:#123f73;}.rf--celeste .rf-ico{background:#1d5fa8;color:#fff;}
 /* Mapa de zonas */
 .rz{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:0;background:#fff;border-radius:18px;overflow:hidden;border:1px solid var(--fi-light2);margin-bottom:2.25rem;}
-.rz-mapa{min-height:340px;background:#e9e6ff;}
+.rz-mapa{min-height:340px;background:#e9e6ff;position:relative;z-index:0;} /* el mapa no tapa el encabezado fijo */
 .rz-mapa .leaflet-tile-pane{filter:grayscale(.85) brightness(1.06) contrast(.92);}
 .rz-txt{padding:24px 26px;}
 .rz-txt h3,.rrub h3,.rbus h3{font-size:20px;font-weight:700;color:var(--fi-dark);margin:0 0 14px;}
