@@ -56,6 +56,7 @@ CUPFI/
 │   ├── 015_normas_seguridad.sql           # Normas: contacto personal protegido, links seguros, claves temporales
 │   ├── 016_busqueda_sectores_ubicacion.sql # Búsqueda escalable, sectores fijos, ubicación normalizada
 │   ├── 017_sin_limite_red.sql             # Vinculaciones en la base, CUIT único, chats largos
+│   ├── 018_resumen_red.sql                # Totales públicos para la página principal (sin nombres)
 │   └── historial/                         # Migraciones ya aplicadas al proyecto actual (solo referencia,
 │                                           # no hace falta correrlas en un proyecto nuevo: 001 ya las incluye)
 ├── supabase/functions/admin-update-user/  # Edge Function (opcional): admin edita email/contraseña
@@ -214,7 +215,8 @@ correrlos más de una vez.
    [`sql/014_blog.sql`](sql/014_blog.sql) (blog) y
    [`sql/015_normas_seguridad.sql`](sql/015_normas_seguridad.sql) (seguridad y datos personales) y
    [`sql/016_busqueda_sectores_ubicacion.sql`](sql/016_busqueda_sectores_ubicacion.sql) (búsqueda, sectores y ubicación) y
-   [`sql/017_sin_limite_red.sql`](sql/017_sin_limite_red.sql) (vinculaciones, CUIT y chats).
+   [`sql/017_sin_limite_red.sql`](sql/017_sin_limite_red.sql) (vinculaciones, CUIT y chats) y
+   [`sql/018_resumen_red.sql`](sql/018_resumen_red.sql) (números públicos de la página principal).
 5. Registrate normalmente desde la app (pestaña "Registrarse"). La
    **primera** cuenta de un proyecto nuevo no es admin automáticamente: hay
    que asignarle el rol manualmente (paso siguiente). A partir de ahí, ese
@@ -357,6 +359,28 @@ Qué agrega:
   completa con teclado, ventanas que se cierran con Esc, etiquetas y
   mensajes para lectores de pantalla, "Saltar al contenido", título por
   sección y respeto de "reducir movimiento".
+
+### Actualización: página principal, Inicio y "Agregar empresa" (sql/018)
+
+- **Página principal** (antes de ingresar): qué es la red, una animación de
+  cómo vincula empresas (se puede pausar; con "reducir movimiento" queda
+  quieta), cómo funciona, **la red en números** (empresas, graduados,
+  vinculaciones concretadas, zonas por partido, rubros y necesidades más
+  pedidas con %) y el acceso.
+- Los números salen de `resumen_red()`, la única función visible sin sesión:
+  devuelve **solo totales**, nunca nombres, CUIT, emails ni ubicaciones
+  exactas. Un partido aparece solo si tiene 3 o más empresas; si no, se suma a
+  su provincia ("Resto de …") o a "Otras zonas". Las comunas de CABA cuentan
+  como una sola zona.
+- **Inicio** (con sesión, primera pestaña): vinculaciones pendientes,
+  sugerencias, cada empresa propia con % de datos completos, lo que le falta
+  y sus necesidades sin proveedor en la red; abajo, los números de la red.
+- "Agregar empresa" pasa a ser un botón arriba de "Mis empresas". En el
+  celular, Blog pasa a "Más".
+
+Para aplicarla: ejecutá [`sql/018_resumen_red.sql`](sql/018_resumen_red.sql)
+en el SQL Editor **antes** de publicar el sitio (sin la función, la página
+principal muestra el acceso sin los números).
 
 ### Actualización: datos completos sin el corte de 1000 filas (sql/017)
 

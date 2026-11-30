@@ -21,6 +21,7 @@ import { anunciarPantalla, initA11y } from './a11y.ts';
 import { limpiarCache as limpiarCacheDirectorio } from './directorio.ts';
 import { initDirectorio, limpiarFiltrosDirectorio, nombreSector, puntosDelDirectorio, renderDirectorio, resetDirectorio, totalesRed } from './ui-directorio.ts';
 import { pintarMapaZonas, resumenHtml, traerResumen } from './ui-resumen.ts';
+import { frenarEscena, iniciarEscena, pausarEscena, usarCategorias } from './ui-portada.ts';
 import { cargarUbicacion, errorLocalidad, errorSector, initFormUbicacion, leerUbicacion, refrescarMapa, resetUbicacion } from './ui-ubicacion.ts';
 import { renderGraduadosUI, resetGraduadosUI } from './ui-graduados.ts';
 import { renderAdminUI, resetAdminUI } from './ui-admin.ts';
@@ -61,6 +62,7 @@ declare global {
     renderInicio(): void;
     nuevaEmpresa(): void;
     irAlAcceso(t: 'login' | 'registro'): void;
+    pausarEscena(): void;
     openDetail(id: number): void;
     closeModal(id: string): void;
     openEditProfile(): void;
@@ -228,6 +230,7 @@ async function init(): Promise<void> {
     document.querySelectorAll('.auth-tab').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
     $('af-reset').classList.add('active');
+    setTimeout(() => $('auth-card').scrollIntoView({ block: 'center' }), 50);
   };
 
   Auth.onAuthStateChange(async (event, session) => {
@@ -434,6 +437,9 @@ function setBusy(btnId: string, busy: boolean): void {
 function showAuthMsg(id: string, msg: string, type: 'err' | 'ok'): void {
   const el = $(id);
   el.textContent = msg; el.style.display = 'block';
+  // El acceso está al final de la página principal: que el aviso se vea.
+  const r = el.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.classList.toggle('auth-msg--err', type === 'err');
   el.classList.toggle('auth-msg--ok', type === 'ok');
 }
@@ -461,12 +467,15 @@ function showAuthScreen(): void {
 // ══════════════════════════════════════════════
 // PÁGINA PRINCIPAL (sin sesión): "La red en números"
 // ══════════════════════════════════════════════
+window.pausarEscena = pausarEscena;
 async function pintarPortada(): Promise<void> {
+  iniciarEscena();
   const caja = $('portada-red');
   if (caja.dataset.lista === '1') return;
   caja.innerHTML = '<div class="rr-cargando">Cargando los números de la red…</div>';
   try {
     const r = await traerResumen();
+    usarCategorias(r.necesidades_cat.map(c => c.nombre));
     caja.innerHTML = resumenHtml(r, 'portada-mapa');
     caja.dataset.lista = '1';
     caja.setAttribute('aria-busy', 'false');
@@ -480,7 +489,7 @@ async function pintarPortada(): Promise<void> {
 
 window.irAlAcceso = function (t) {
   window.authTab(t);
-  $('auth-card').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  $('auth-card').scrollIntoView({ block: 'center', behavior: 'smooth' });
   setTimeout(() => (document.getElementById(t === 'login' ? 'l-email' : 'r-nombre') as HTMLInputElement | null)?.focus({ preventScroll: true }), 350);
 };
 
@@ -508,6 +517,8 @@ async function enterAppImpl(): Promise<void> {
   if (recoveryInProgress) { currentProfile = null; return; }
   $('auth-wrap').style.display = 'none';
   $('main-app').style.display = 'block';
+  frenarEscena();
+  window.scrollTo(0, 0);
   mostrarUsuario();
   const isAdmin = currentProfile.role === 'admin';
   $('admin-tab-btn').classList.toggle('hidden', !isAdmin);

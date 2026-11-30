@@ -59,9 +59,11 @@
 .ti-phone:before{content:"\eb09";}
 .ti-photo:before{content:"\eb0a";}
 .ti-photo-off:before{content:"\ecf6";}
+.ti-player-pause:before{content:"\ed45";}
 .ti-player-play:before{content:"\ed46";}
 .ti-plus:before{content:"\eb0b";}
 .ti-quote:before{content:"\efbe";}
+.ti-school:before{content:"\ecf7";}
 .ti-search:before{content:"\eb1c";}
 .ti-send:before{content:"\eb1e";}
 .ti-shield:before{content:"\eb24";}
@@ -75,6 +77,7 @@
 .ti-user-check:before{content:"\eb49";}
 .ti-user-cog:before{content:"\f9d4";}
 .ti-user-off:before{content:"\ecf9";}
+.ti-user-plus:before{content:"\eb4b";}
 .ti-users:before{content:"\ebf2";}
 .ti-video:before{content:"\ed22";}
 .ti-video-off:before{content:"\ed20";}
