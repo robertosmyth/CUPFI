@@ -150,28 +150,55 @@ export async function pintarMapaZonas(idMapa: string, r: ResumenRed, cargarLeafl
   if (!el) return;
   const puntos = r.zonas.map(z => {
     const p: [number, number] | undefined = z.lat != null && z.lng != null ? [z.lat, z.lng] : (z.provincia_id ? CENTRO_PROVINCIA[z.provincia_id] : undefined);
-    return p ? { z, p } : null;
-  }).filter((x): x is { z: ZonaResumen; p: [number, number] } => !!x);
-  if (!puntos.length) { el.remove(); return; }
+    return { z, p };
+  });
+  // Con 2 partidos o más, el mapa se acerca a ellos y el resto (provincias
+  // agrupadas, "Otras zonas") va en un recuadro dentro del mapa, así las
+  // burbujas no se pisan. Si no, van todas las zonas al mapa.
+  const partidos = puntos.filter(x => x.z.tipo === 'partido' && x.p);
+  const enMapa = (partidos.length >= 2 ? partidos : puntos.filter(x => x.p)) as { z: ZonaResumen; p: [number, number] }[];
+  const aparte = puntos.filter(x => !enMapa.includes(x as { z: ZonaResumen; p: [number, number] })).map(x => ({ nombre: x.z.nombre, n: x.z.n }));
+  if (r.otras_zonas) aparte.push({ nombre: 'Otras zonas', n: r.otras_zonas });
+  if (!enMapa.length) { el.remove(); return; }
   const L = await cargarLeaflet();
   mapas.get(idMapa)?.remove();
-  const mapa = L.map(el, { scrollWheelZoom: false, keyboard: false, zoomControl: false, attributionControl: true });
+  const angosto = el.clientWidth < 520; // celular: burbujas más chicas y "Además" debajo del mapa
+  const mapa = L.map(el, { scrollWheelZoom: false, keyboard: false, zoomControl: false, attributionControl: true, zoomSnap: 0.25 });
   mapas.set(idMapa, mapa);
   mapa.attributionControl.setPrefix(false);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 13, attribution: '&copy; OpenStreetMap',
   }).addTo(mapa);
-  const max = Math.max(...puntos.map(x => x.z.n));
-  const capa = L.featureGroup(puntos.map(({ z, p }) => {
-    const d = Math.round(34 + 30 * Math.sqrt(z.n / max));
+  const max = Math.max(...puntos.map(x => x.z.n), r.otras_zonas || 0);
+  const tam = (n: number) => Math.round(angosto ? 28 + 18 * Math.sqrt(n / max) : 34 + 30 * Math.sqrt(n / max));
+  const capa = L.featureGroup(enMapa.map(({ z, p }) => {
+    const d = tam(z.n);
     return L.marker(p, {
       keyboard: false,
-      icon: L.divIcon({ className: 'rz-burbuja', iconSize: [d, d], html: `<span>${num(z.n)}</span>` }),
+      icon: L.divIcon({
+        className: 'rz-marca', iconSize: [d, d],
+        html: `<span class="rz-burbuja" style="width:${d}px;height:${d}px">${num(z.n)}</span><span class="rz-nom">${esc(z.nombre)}</span>`,
+      }),
     }).bindTooltip(`${esc(z.nombre)}: ${num(z.n)} ${plural(z.n, 'empresa', 'empresas')}`, { direction: 'top', offset: [0, -d / 2] });
   })).addTo(mapa);
-  // Se centra en los partidos (donde está el detalle); si hay uno solo o
-  // ninguno, en todas las zonas.
-  const partidos = puntos.filter(x => x.z.tipo === 'partido');
-  const encuadre = partidos.length >= 2 ? L.latLngBounds(partidos.map(x => x.p)) : capa.getBounds();
-  mapa.fitBounds(encuadre, { padding: [50, 50], maxZoom: 11 });
+  el.parentElement?.querySelector('.rz-aparte--fuera')?.remove();
+  if (aparte.length) {
+    const html = `<span class="rz-aparte-tit">Además</span>${aparte.map(a => `<span class="rz-aparte-item">
+          <span class="rz-burbuja rz-burbuja--chica">${num(a.n)}</span>${esc(a.nombre)}</span>`).join('')}`;
+    if (angosto) {
+      const div = document.createElement('div');
+      div.className = 'rz-aparte rz-aparte--fuera';
+      div.innerHTML = html;
+      el.after(div);
+    } else {
+      const Recuadro = L.Control.extend({
+        onAdd() { const div = L.DomUtil.create('div', 'rz-aparte'); div.innerHTML = html; return div; },
+      });
+      new Recuadro({ position: 'bottomleft' }).addTo(mapa);
+    }
+  }
+  // Lugar abajo para el recuadro de "Además", así no tapa ninguna burbuja.
+  const abajo = aparte.length && !angosto ? 50 + aparte.length * 40 : 50;
+  const lado = angosto ? 36 : 60;
+  mapa.fitBounds(capa.getBounds(), { paddingTopLeft: [lado, 40], paddingBottomRight: [lado, abajo], maxZoom: 12 });
 }
