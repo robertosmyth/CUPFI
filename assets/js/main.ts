@@ -20,7 +20,7 @@ import { iniciarGuia, resetGuia } from './ui-guia.ts';
 import { anunciarPantalla, initA11y } from './a11y.ts';
 import { limpiarCache as limpiarCacheDirectorio } from './directorio.ts';
 import { initDirectorio, limpiarFiltrosDirectorio, nombreSector, puntosDelDirectorio, renderDirectorio, resetDirectorio, totalesRed } from './ui-directorio.ts';
-import { pintarMapaZonas, resumenHtml, traerResumen } from './ui-resumen.ts';
+import { animarNumeros, pintarMapaZonas, resumenCortoHtml, resumenHtml, traerResumen } from './ui-resumen.ts';
 import { frenarEscena, iniciarEscena, pausarEscena, usarCategorias } from './ui-portada.ts';
 import { cargarUbicacion, errorLocalidad, errorSector, initFormUbicacion, leerUbicacion, refrescarMapa, resetUbicacion } from './ui-ubicacion.ts';
 import { renderGraduadosUI, resetGraduadosUI } from './ui-graduados.ts';
@@ -63,6 +63,7 @@ declare global {
     nuevaEmpresa(): void;
     irAlAcceso(t: 'login' | 'registro'): void;
     pausarEscena(): void;
+    cerrarAcceso(): void;
     openDetail(id: number): void;
     closeModal(id: string): void;
     openEditProfile(): void;
@@ -230,7 +231,7 @@ async function init(): Promise<void> {
     document.querySelectorAll('.auth-tab').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
     $('af-reset').classList.add('active');
-    setTimeout(() => $('auth-card').scrollIntoView({ block: 'center' }), 50);
+    abrirAcceso();
   };
 
   Auth.onAuthStateChange(async (event, session) => {
@@ -437,9 +438,8 @@ function setBusy(btnId: string, busy: boolean): void {
 function showAuthMsg(id: string, msg: string, type: 'err' | 'ok'): void {
   const el = $(id);
   el.textContent = msg; el.style.display = 'block';
-  // El acceso está al final de la página principal: que el aviso se vea.
-  const r = el.getBoundingClientRect();
-  if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  // Los avisos del ingreso viven en la ventana de acceso: que se vean.
+  if ($('auth-wrap').style.display !== 'none' && el.closest('#acceso-modal')) abrirAcceso();
   el.classList.toggle('auth-msg--err', type === 'err');
   el.classList.toggle('auth-msg--ok', type === 'ok');
 }
@@ -478,20 +478,54 @@ async function pintarPortada(): Promise<void> {
     usarCategorias(r.necesidades_cat.map(c => c.nombre));
     caja.innerHTML = resumenHtml(r, 'portada-mapa');
     caja.dataset.lista = '1';
+    animarNumeros(caja);
     caja.setAttribute('aria-busy', 'false');
     await pintarMapaZonas('portada-mapa', r, ensureLeaflet).catch(e => console.warn('Mapa de zonas:', e));
   } catch (e) {
     console.warn('No se pudo cargar el resumen de la red:', e);
     caja.innerHTML = '';
     caja.setAttribute('aria-busy', 'false');
+    caja.closest('section')?.setAttribute('hidden', ''); // sin números, la sección no se muestra
   }
 }
 
+// Ingreso y registro: ventana encima de la página principal.
+let accesoAbridor: HTMLElement | null = null;
+function abrirAcceso(): void {
+  const m = $('acceso-modal');
+  if (!m.hidden) return;
+  accesoAbridor = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  m.hidden = false;
+  document.body.classList.add('con-modal');
+}
+window.cerrarAcceso = function () {
+  const m = $('acceso-modal');
+  if (m.hidden) return;
+  m.hidden = true;
+  document.body.classList.remove('con-modal');
+  accesoAbridor?.focus();
+  accesoAbridor = null;
+};
 window.irAlAcceso = function (t) {
   window.authTab(t);
-  $('auth-card').scrollIntoView({ block: 'center', behavior: 'smooth' });
-  setTimeout(() => (document.getElementById(t === 'login' ? 'l-email' : 'r-nombre') as HTMLInputElement | null)?.focus({ preventScroll: true }), 350);
+  abrirAcceso();
+  (document.getElementById(t === 'login' ? 'l-email' : 'r-nombre') as HTMLInputElement | null)?.focus();
 };
+// Escape cierra; Tab no se escapa de la ventana.
+document.addEventListener('keydown', e => {
+  const m = document.getElementById('acceso-modal');
+  if (!m || m.hidden) return;
+  // Otra ventana abierta encima (p. ej. el aviso de privacidad): esa manda.
+  if (document.querySelector('.modal-overlay.open')) return;
+  if (e.key === 'Escape') { e.preventDefault(); window.cerrarAcceso(); return; }
+  if (e.key !== 'Tab') return;
+  const foco = [...m.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(x => !x.hasAttribute('disabled') && x.offsetParent !== null);
+  if (!foco.length) return;
+  const [primero, ultimo] = [foco[0], foco[foco.length - 1]];
+  if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
+  else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
+});
 
 // Al iniciar sesión, enterApp() se dispara dos veces casi juntas: desde
 // doLogin y desde el evento SIGNED_IN de onAuthStateChange. Sin esta
@@ -517,6 +551,8 @@ async function enterAppImpl(): Promise<void> {
   if (recoveryInProgress) { currentProfile = null; return; }
   $('auth-wrap').style.display = 'none';
   $('main-app').style.display = 'block';
+  $('acceso-modal').hidden = true;
+  document.body.classList.remove('con-modal');
   frenarEscena();
   window.scrollTo(0, 0);
   mostrarUsuario();
@@ -948,7 +984,6 @@ function chequeosEmpresa(o: Empresa): Chequeo[] {
   ];
 }
 
-let inicioRedPintada = false;
 window.renderInicio = function () {
   if (!currentProfile) return;
   const yo = currentProfile;
@@ -1006,16 +1041,19 @@ window.renderInicio = function () {
       </article>`;
     }).join('')}</div>` : '';
 
-  if (!inicioRedPintada) void pintarRedInicio();
+  void pintarRedInicio(); // usa el resumen guardado (1 minuto): no vuelve a pedirlo
 };
 
 async function pintarRedInicio(): Promise<void> {
   const caja = $('inicio-red');
   try {
     const r = await traerResumen();
-    caja.innerHTML = resumenHtml(r, 'inicio-mapa');
-    inicioRedPintada = true;
-    await pintarMapaZonas('inicio-mapa', r, ensureLeaflet).catch(e => console.warn('Mapa de zonas:', e));
+    // Las categorías que ofrece alguna de mis empresas, para marcarlas.
+    const yo = currentProfile;
+    const catNombre = new Map(categorias.map(c => [c.id, c.nombre]));
+    const ofrezco = new Set(orgs.filter(o => yo && esUsuarioDeEmpresa(o, yo.id))
+      .flatMap(o => (o.items || []).filter(i => i.tipo === 'oferta').map(i => catNombre.get(i.categoriaId) || '')));
+    caja.innerHTML = resumenCortoHtml(r, ofrezco);
   } catch (e) {
     console.warn('No se pudo cargar el resumen de la red:', e);
     caja.innerHTML = '<p class="rr-vacio">No se pudieron cargar los números de la red.</p>';

@@ -48,74 +48,101 @@ export async function traerResumen(forzar = false): Promise<ResumenRed> {
 }
 
 const num = (n: number) => n.toLocaleString('es-AR');
-const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
 
-// Lista de barras horizontales (una sola serie, un solo color): el texto
-// lleva el número, así no depende del color ni del largo de la barra.
-function barras(filas: { nombre: string; n: number; detalle?: string }[], total: number, unidad: string): string {
-  const max = Math.max(1, ...filas.map(f => f.n));
-  return `<ul class="rr-barras">${filas.map(f => `
-    <li class="rr-fila">
-      <span class="rr-nom">${esc(f.nombre)}</span>
-      <span class="rr-val">${num(f.n)}${total ? ` <span class="rr-pct">· ${pct(f.n, total)}%</span>` : ''}</span>
-      <span class="rr-barra" aria-hidden="true"><span style="width:${Math.max(2, Math.round((f.n / max) * 100))}%"></span></span>
-      ${f.detalle ? `<span class="rr-det">${f.detalle}</span>` : ''}
-      <span class="sr-only">${num(f.n)} ${unidad}</span>
-    </li>`).join('')}</ul>`;
+// Ficha de color: número grande + qué es, en palabras simples.
+function ficha(color: string, icono: string, valor: number, texto: string): string {
+  return `<div class="rf rf--${color}">
+    <span class="rf-ico"><i class="ti ${icono}" aria-hidden="true"></i></span>
+    <b class="rf-num" data-num="${valor}">${num(valor)}</b>
+    <span class="rf-txt">${texto}</span>
+  </div>`;
 }
 
-function kpi(icono: string, valor: number, texto: string, sub = ''): string {
-  return `<div class="rr-kpi"><i class="ti ${icono}" aria-hidden="true"></i><div><b>${num(valor)}</b><span>${texto}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`;
+const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios);
+
+// Necesidades más pedidas: primero las que todavía no tienen proveedor.
+function buscadas(r: ResumenRed) {
+  return [...r.necesidades_cat].sort((a, b) => (Number(a.con_oferta >= a.n) - Number(b.con_oferta >= b.n)) || b.n - a.n);
 }
 
-// `idMapa`: dónde dibujar el mapa de zonas (se pinta después con pintarMapaZonas).
+// Página principal: frases, fichas, mapa, rubros y "lo que más se busca".
+// `idMapa`: dónde dibujar el mapa de zonas (se pinta con pintarMapaZonas).
 export function resumenHtml(r: ResumenRed, idMapa: string): string {
   if (!r.empresas) {
-    return '<p class="rr-vacio">Todavía no hay empresas cargadas en la red.</p>';
+    return '<p class="rr-vacio">Todavía no hay empresas cargadas. ¡La tuya puede ser la primera!</p>';
   }
-  // Rubros: los 6 primeros y el resto juntos.
-  const TOP_RUBROS = 6;
-  const rubros = r.rubros.slice(0, TOP_RUBROS).map(x => ({ nombre: x.nombre, n: x.n }));
-  const resto = r.rubros.slice(TOP_RUBROS).reduce((a, x) => a + x.n, 0) + (r.sin_rubro || 0);
-  if (resto) rubros.push({ nombre: r.rubros.length > TOP_RUBROS ? 'Otros rubros' : 'Sin rubro indicado', n: resto });
   const zonas = r.zonas.map(z => ({ nombre: z.nombre, n: z.n }));
   if (r.otras_zonas) zonas.push({ nombre: 'Otras zonas', n: r.otras_zonas });
-  const conProv = pct(r.necesidades_con_oferta, r.necesidades);
+  const sinProv = r.necesidades_cat.filter(c => c.con_oferta < c.n);
   return `
-    <div class="rr-kpis">
-      ${kpi('ti-building', r.empresas, r.empresas === 1 ? 'empresa' : 'empresas')}
-      ${kpi('ti-users', r.graduados, r.graduados === 1 ? 'graduado/a' : 'graduados')}
-      ${kpi('ti-arrows-exchange', r.vinculaciones, r.vinculaciones === 1 ? 'vinculación' : 'vinculaciones', 'concretadas')}
-      ${kpi('ti-clipboard-list', r.necesidades, r.necesidades === 1 ? 'necesidad' : 'necesidades',
-        r.necesidades ? `${conProv}% con proveedor` : '')}
+    <p class="rr-frase"><b>${num(r.empresas)} ${plural(r.empresas, 'empresa ya forma', 'empresas ya forman')} parte de la red</b>
+      y ${num(r.graduados)} ${plural(r.graduados, 'graduado de la facultad las conecta', 'graduados de la facultad las conectan')}.</p>
+    <div class="rf-fila">
+      ${ficha('violeta', 'ti-building', r.empresas, plural(r.empresas, 'empresa en la red', 'empresas en la red'))}
+      ${ficha('verde', 'ti-school', r.graduados, plural(r.graduados, 'graduado conectando', 'graduados conectando'))}
+      ${ficha('ambar', 'ti-clipboard-list', r.necesidades, plural(r.necesidades, 'necesidad publicada', 'necesidades publicadas'))}
+      ${ficha('celeste', 'ti-heart-handshake', r.vinculaciones, plural(r.vinculaciones, 'vinculación concretada', 'vinculaciones concretadas'))}
     </div>
-    <div class="rr-grid">
-      <section class="rr-card rr-card--zonas" aria-labelledby="${idMapa}-t1">
-        <h3 id="${idMapa}-t1"><i class="ti ti-map-pin" aria-hidden="true"></i> Dónde están</h3>
-        <div class="rr-mapa" id="${idMapa}"></div>
-        ${barras(zonas, r.empresas, 'empresas')}
-        <p class="rr-nota">Por partido. Las zonas con menos de 3 empresas se suman a su provincia o a "Otras zonas".</p>
-      </section>
-      <section class="rr-card" aria-labelledby="${idMapa}-t2">
-        <h3 id="${idMapa}-t2"><i class="ti ti-category" aria-hidden="true"></i> Rubros</h3>
-        ${rubros.length ? barras(rubros, r.empresas, 'empresas') : '<p class="rr-vacio">Sin rubros cargados.</p>'}
-      </section>
-      <section class="rr-card rr-card--nec" aria-labelledby="${idMapa}-t3">
-        <h3 id="${idMapa}-t3"><i class="ti ti-clipboard-list" aria-hidden="true"></i> Necesidades más pedidas</h3>
-        ${r.necesidades_cat.length
-          ? barras(r.necesidades_cat.map(c => ({
-              nombre: c.nombre, n: c.n,
-              detalle: c.con_oferta >= c.n ? 'Hay empresas en la red que lo ofrecen'
-                : c.con_oferta ? `${c.con_oferta} de ${c.n} con proveedor en la red`
-                : '<b>Sin proveedor en la red todavía</b>',
-            })), 0, 'necesidades')
-          : '<p class="rr-vacio">Todavía no hay necesidades cargadas.</p>'}
-        ${r.necesidades_otros ? `<p class="rr-nota">Además, ${num(r.necesidades_otros)} ${r.necesidades_otros === 1 ? 'necesidad descripta' : 'necesidades descriptas'} en "Otros".</p>` : ''}
-      </section>
-    </div>`;
+    <div class="rz">
+      <div class="rz-mapa" id="${idMapa}"></div>
+      <div class="rz-txt">
+        <h3>¿Dónde están?</h3>
+        <ol class="rz-lista">${zonas.map(z => `<li><span>${esc(z.nombre)}</span><b>${num(z.n)} ${plural(z.n, 'empresa', 'empresas')}</b></li>`).join('')}</ol>
+        <p class="rr-nota">Mostramos zonas, nunca direcciones. Un partido aparece cuando tiene 3 empresas o más.</p>
+      </div>
+    </div>
+    ${r.rubros.length ? `<div class="rrub">
+      <h3>Rubros que ya están</h3>
+      <ul class="rrub-lista">${r.rubros.map(x => `<li>${esc(x.nombre)} <b>${num(x.n)}</b></li>`).join('')}</ul>
+    </div>` : ''}
+    ${r.necesidades_cat.length ? `<div class="rbus">
+      <h3>Lo que más se busca ahora</h3>
+      <ul class="rbus-lista">${buscadas(r).map(c => `<li class="${c.con_oferta < c.n ? 'rbus-falta' : ''}">
+        ${esc(c.nombre)}${c.con_oferta < c.n ? ' <small>sin proveedor todavía</small>' : ''}</li>`).join('')}</ul>
+      <p class="rbus-cta-txt">${sinProv.length
+        ? '¿Tu empresa lo hace? Hay empresas de la red esperando un proveedor.'
+        : '¿Tu empresa lo hace? Sumala y aparecé en las sugerencias.'}</p>
+      <button type="button" class="rbus-cta" onclick="irAlAcceso('registro')">Sumar mi empresa</button>
+    </div>` : ''}`;
 }
 
-// Mapa de zonas: un círculo por zona, del tamaño de su cantidad. Sin
+// Inicio (con sesión): una línea simple y lo que más se busca, marcando lo
+// que ya ofrece alguna de mis empresas.
+export function resumenCortoHtml(r: ResumenRed, ofrezco: Set<string>): string {
+  if (!r.empresas) return '';
+  const lista = buscadas(r);
+  return `
+    <p class="rc-linea">En la red hay <b>${num(r.empresas)} ${plural(r.empresas, 'empresa', 'empresas')}</b>,
+      <b>${num(r.graduados)} ${plural(r.graduados, 'graduado', 'graduados')}</b> y
+      <b>${num(r.necesidades)} ${plural(r.necesidades, 'necesidad publicada', 'necesidades publicadas')}</b>.</p>
+    ${lista.length ? `<div class="rbus rbus--claro">
+      <h3>Lo que más se busca ahora</h3>
+      <ul class="rbus-lista">${lista.map(c => `<li class="${ofrezco.has(c.nombre) ? 'rbus-mio' : c.con_oferta < c.n ? 'rbus-falta' : ''}">
+        ${esc(c.nombre)}${ofrezco.has(c.nombre) ? ' <small>tu empresa lo ofrece</small>' : c.con_oferta < c.n ? ' <small>sin proveedor todavía</small>' : ''}</li>`).join('')}</ul>
+    </div>` : ''}`;
+}
+
+// Los números de las fichas cuentan desde 0 la primera vez que se ven.
+export function animarNumeros(raiz: HTMLElement): void {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+  const nums = [...raiz.querySelectorAll<HTMLElement>('.rf-num')];
+  if (!nums.length) return;
+  const obs = new IntersectionObserver(entradas => {
+    if (!entradas.some(e => e.isIntersecting)) return;
+    obs.disconnect();
+    const t0 = performance.now();
+    const paso = (t: number) => {
+      const k = Math.min(1, (t - t0) / 900);
+      const f = 1 - Math.pow(1 - k, 3);
+      nums.forEach(n => { n.textContent = num(Math.round(Number(n.dataset.num) * f)); });
+      if (k < 1) requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+  }, { threshold: 0.4 });
+  obs.observe(nums[0].closest('.rf-fila')!);
+}
+
+// Mapa de zonas: una burbuja por zona con su cantidad adentro. Sin
 // marcadores de empresas: no hay ubicaciones exactas.
 const mapas = new Map<string, LeafletTypes.Map>();
 export async function pintarMapaZonas(idMapa: string, r: ResumenRed, cargarLeaflet: () => Promise<typeof LeafletTypes>): Promise<void> {
@@ -128,15 +155,23 @@ export async function pintarMapaZonas(idMapa: string, r: ResumenRed, cargarLeafl
   if (!puntos.length) { el.remove(); return; }
   const L = await cargarLeaflet();
   mapas.get(idMapa)?.remove();
-  const mapa = L.map(el, { scrollWheelZoom: false, attributionControl: true, zoomControl: true });
+  const mapa = L.map(el, { scrollWheelZoom: false, keyboard: false, zoomControl: false, attributionControl: true });
   mapas.set(idMapa, mapa);
+  mapa.attributionControl.setPrefix(false);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 12, attribution: '&copy; OpenStreetMap',
+    maxZoom: 13, attribution: '&copy; OpenStreetMap',
   }).addTo(mapa);
   const max = Math.max(...puntos.map(x => x.z.n));
-  const capa = L.featureGroup(puntos.map(({ z, p }) => L.circleMarker(p, {
-    radius: 8 + 16 * Math.sqrt(z.n / max),
-    color: '#ffffff', weight: 2, fillColor: '#3B24C8', fillOpacity: 0.75,
-  }).bindTooltip(`${esc(z.nombre)}: ${num(z.n)} ${z.n === 1 ? 'empresa' : 'empresas'}`))).addTo(mapa);
-  mapa.fitBounds(capa.getBounds(), { padding: [30, 30], maxZoom: 9 });
+  const capa = L.featureGroup(puntos.map(({ z, p }) => {
+    const d = Math.round(34 + 30 * Math.sqrt(z.n / max));
+    return L.marker(p, {
+      keyboard: false,
+      icon: L.divIcon({ className: 'rz-burbuja', iconSize: [d, d], html: `<span>${num(z.n)}</span>` }),
+    }).bindTooltip(`${esc(z.nombre)}: ${num(z.n)} ${plural(z.n, 'empresa', 'empresas')}`, { direction: 'top', offset: [0, -d / 2] });
+  })).addTo(mapa);
+  // Se centra en los partidos (donde está el detalle); si hay uno solo o
+  // ninguno, en todas las zonas.
+  const partidos = puntos.filter(x => x.z.tipo === 'partido');
+  const encuadre = partidos.length >= 2 ? L.latLngBounds(partidos.map(x => x.p)) : capa.getBounds();
+  mapa.fitBounds(encuadre, { padding: [50, 50], maxZoom: 11 });
 }

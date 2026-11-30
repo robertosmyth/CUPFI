@@ -89,11 +89,25 @@
     </ul>
   </section>
 
-  <section class="pt-acceso" id="pt-acceso" aria-labelledby="pt-acceso-t">
-    <div class="pt-acceso-txt">
-      <h2 id="pt-acceso-t">Sumá tu empresa a la red</h2>
+  <section class="pt-final" aria-labelledby="pt-final-t">
+    <div class="pt-final-in">
+      <h2 id="pt-final-t">Sumá tu empresa a la red</h2>
       <p>Creá tu cuenta y cargá tu empresa. Apenas indiques qué ofrece y qué necesita, la red empieza a sugerirte con quién vincularte.</p>
+      <div class="pt-ctas">
+        <button type="button" class="pt-cta" onclick="irAlAcceso('registro')">Crear cuenta</button>
+        <button type="button" class="pt-cta2" onclick="irAlAcceso('login')">Ya tengo cuenta</button>
+      </div>
     </div>
+  </section>
+  <footer class="pt-pie">
+    <a href="#" onclick="event.preventDefault();abrirPrivacidad()">Aviso de privacidad</a>
+    <span>Facultad de Ingeniería · Universidad Nacional de Lomas de Zamora</span>
+  </footer>
+
+  <div class="acceso-modal" id="acceso-modal" hidden>
+    <div class="acceso-fondo" aria-hidden="true" onclick="cerrarAcceso()"></div>
+    <div class="acceso-dialogo" id="acceso-dialogo" role="dialog" aria-modal="true" aria-labelledby="acceso-tit">
+      <button type="button" class="acceso-cerrar" onclick="cerrarAcceso()" aria-label="Cerrar"><i class="ti ti-x" aria-hidden="true"></i></button>
   <div class="auth-card" id="auth-card">
     <div class="auth-logo">
       <svg width="32" height="40" viewBox="0 0 32 40" fill="none">
@@ -111,7 +125,7 @@
         <div class="t3">Universidad Nacional de Lomas de Zamora</div>
       </div>
     </div>
-    <h2 class="auth-title">Red de Vinculación Empresarial</h2>
+    <h2 class="auth-title" id="acceso-tit">Red de Vinculación Empresarial</h2>
     <div class="auth-sub">Plataforma para graduados y empresas vinculadas a la FI-UNLZ.</div>
     <div class="auth-tabs" role="tablist" aria-label="Acceso">
       <button type="button" class="auth-tab active" role="tab" aria-selected="true" aria-controls="af-login" onclick="authTab('login')">Iniciar sesión</button>
@@ -172,7 +186,8 @@
       <span>Facultad de Ingeniería – UNLZ</span>
     </div>
   </div>
-  </section>
+    </div>
+  </div>
 </main>
 
 <!-- ═══ MAIN APP ═══ -->
@@ -241,7 +256,7 @@
       </div>
       <div class="inicio-tareas" id="inicio-tareas"></div>
       <div id="inicio-empresas"></div>
-      <h2 class="inicio-sub">La red en números</h2>
+      <h2 class="inicio-sub">La red hoy</h2>
       <div id="inicio-red" class="resumen-red"></div>
     </div>
 
