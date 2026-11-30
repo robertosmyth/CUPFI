@@ -269,7 +269,7 @@ window.renderVin = function () {
       `<div class="empty"><i class="ti ti-building-plus"></i>Para tener conexiones automáticas primero cargá tu empresa con lo que ofrece y lo que necesita.
       También podés buscar un servicio o necesidad y enviar una solicitud a tu nombre.
       <div class="empty-acciones">
-        <button class="btn-prim" onclick="showScreen('registrar')"><i class="ti ti-plus" aria-hidden="true"></i> Agregar empresa</button>
+        <button class="btn-prim" onclick="nuevaEmpresa()"><i class="ti ti-plus" aria-hidden="true"></i> Agregar empresa</button>
         <button class="btn-out" onclick="setVinVista(document.getElementById('vin-chip-buscar'),'buscar')"><i class="ti ti-search" aria-hidden="true"></i> Buscar y solicitar</button>
       </div></div>`;
     void cargarMensajesIniciales();

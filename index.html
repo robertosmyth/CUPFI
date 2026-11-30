@@ -30,7 +30,18 @@
 
 <!-- ═══ AUTH ═══ -->
 <main id="auth-wrap" class="auth-wrap">
-  <div class="auth-card">
+ <div class="portada">
+  <section class="portada-datos" aria-labelledby="portada-tit">
+    <p class="portada-kicker">Red de Vinculación Empresarial · FI-UNLZ</p>
+    <h2 class="portada-tit" id="portada-tit">La red en números</h2>
+    <p class="portada-sub">Empresas y graduados de la Facultad de Ingeniería que se conectan para cubrir lo que cada uno necesita.</p>
+    <div class="portada-acciones">
+      <button type="button" class="btn-prim" onclick="irAlAcceso('login')">Ingresar</button>
+      <button type="button" class="btn-out" onclick="irAlAcceso('registro')">Crear cuenta</button>
+    </div>
+    <div id="portada-red" class="resumen-red" aria-busy="true"></div>
+  </section>
+  <div class="auth-card" id="auth-card">
     <div class="auth-logo">
       <svg width="32" height="40" viewBox="0 0 32 40" fill="none">
         <polygon points="8,0 20,0 20,10 8,10" fill="#6B7CFF"/>
@@ -108,6 +119,7 @@
       <span>Facultad de Ingeniería – UNLZ</span>
     </div>
   </div>
+ </div>
 </main>
 
 <!-- ═══ MAIN APP ═══ -->
@@ -134,13 +146,13 @@
       </div>
     </div>
     <nav class="tabs" aria-label="Secciones">
-      <button class="tab-btn active" data-pantalla="directorio" onclick="showScreen('directorio')"><i class="ti ti-building" aria-hidden="true"></i> Empresas</button>
+      <button class="tab-btn active" data-pantalla="inicio" onclick="showScreen('inicio')"><i class="ti ti-home" aria-hidden="true"></i> Inicio</button>
+      <button class="tab-btn" data-pantalla="directorio" onclick="showScreen('directorio')"><i class="ti ti-building" aria-hidden="true"></i> Empresas</button>
       <button class="tab-btn" data-pantalla="graduados" onclick="showScreen('graduados')"><i class="ti ti-users" aria-hidden="true"></i> Graduados</button>
       <button class="tab-btn" data-pantalla="vinculacion" onclick="showScreen('vinculacion')"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> Vinculación</button>
       <button class="tab-btn" data-pantalla="blog" onclick="showScreen('blog')"><i class="ti ti-news" aria-hidden="true"></i> Blog</button>
       <button class="tab-btn" data-pantalla="mapa" onclick="showScreen('mapa')"><i class="ti ti-map-2" aria-hidden="true"></i> Mapa</button>
       <button class="tab-btn" data-pantalla="mis-empresas" onclick="showScreen('mis-empresas')"><i class="ti ti-star" aria-hidden="true"></i> Mis empresas</button>
-      <button class="tab-btn" data-pantalla="registrar" onclick="showScreen('registrar')"><i class="ti ti-plus" aria-hidden="true"></i> Agregar</button>
     </nav>
     <div class="usuario">
       <button type="button" class="usuario-btn" id="usuario-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="usuario-menu" onclick="menuUsuario()">
@@ -169,8 +181,19 @@
       <button class="btn-out btn-sm" onclick="ocultarAvisoClave()">Más tarde</button>
     </div>
 
+    <!-- INICIO (con sesión) -->
+    <div class="screen active" id="screen-inicio">
+      <div class="section-header">
+        <div class="section-title" id="inicio-hola">Inicio</div>
+      </div>
+      <div class="inicio-tareas" id="inicio-tareas"></div>
+      <div id="inicio-empresas"></div>
+      <h2 class="inicio-sub">La red en números</h2>
+      <div id="inicio-red" class="resumen-red"></div>
+    </div>
+
     <!-- DIRECTORIO EMPRESAS -->
-    <div class="screen active" id="screen-directorio">
+    <div class="screen" id="screen-directorio">
       <div class="indicadores" role="group" aria-label="Resumen de la red">
         <span class="ind"><b id="stat-total">0</b> <span id="stat-total-txt">organizaciones</span></span>
         <span class="ind"><b id="stat-users">0</b> <span id="stat-users-txt">graduados</span></span>
@@ -304,6 +327,7 @@
       <div class="section-header">
         <div class="section-title">Mis empresas registradas</div>
         <span class="count-pill" id="mis-count">0</span>
+        <button type="button" class="btn-prim btn-sm mis-agregar" id="mis-agregar" onclick="nuevaEmpresa()"><i class="ti ti-plus" aria-hidden="true"></i> Agregar empresa</button>
       </div>
       <div class="note-box note-warn hidden" id="mis-revisar"></div>
       <div class="card-grid" id="mis-grid"></div>
@@ -682,9 +706,9 @@
   </footer>
   <!-- Navegación del celular: barra fija abajo + hoja "Más" -->
   <nav class="nav-abajo" id="nav-abajo" aria-label="Secciones">
+    <button type="button" data-pantalla="inicio" onclick="showScreen('inicio')"><i class="ti ti-home" aria-hidden="true"></i><span>Inicio</span></button>
     <button type="button" data-pantalla="directorio" onclick="showScreen('directorio')"><i class="ti ti-building" aria-hidden="true"></i><span>Empresas</span></button>
     <button type="button" data-pantalla="vinculacion" onclick="showScreen('vinculacion')"><span class="nav-ico"><i class="ti ti-arrows-exchange" aria-hidden="true"></i><span class="nav-badge hidden" id="nav-badge-vinc"></span></span><span>Vinculación</span></button>
-    <button type="button" data-pantalla="blog" onclick="showScreen('blog')"><i class="ti ti-news" aria-hidden="true"></i><span>Blog</span></button>
     <button type="button" data-pantalla="mis-empresas" onclick="showScreen('mis-empresas')"><i class="ti ti-star" aria-hidden="true"></i><span>Mis empresas</span></button>
     <button type="button" id="nav-mas" aria-haspopup="true" aria-expanded="false" aria-controls="hoja-mas" onclick="navMas()"><i class="ti ti-menu-2" aria-hidden="true"></i><span>Más</span></button>
   </nav>
@@ -692,7 +716,7 @@
   <div class="hoja-mas hidden" id="hoja-mas" role="menu" aria-label="Más secciones">
     <button type="button" role="menuitem" data-pantalla="graduados" onclick="showScreen('graduados')"><i class="ti ti-users" aria-hidden="true"></i> Graduados</button>
     <button type="button" role="menuitem" data-pantalla="mapa" onclick="showScreen('mapa')"><i class="ti ti-map-2" aria-hidden="true"></i> Mapa</button>
-    <button type="button" role="menuitem" data-pantalla="registrar" onclick="showScreen('registrar')"><i class="ti ti-plus" aria-hidden="true"></i> Agregar empresa</button>
+    <button type="button" role="menuitem" data-pantalla="blog" onclick="showScreen('blog')"><i class="ti ti-news" aria-hidden="true"></i> Blog</button>
     <button type="button" role="menuitem" class="hidden" id="mas-admin" data-pantalla="admin" onclick="showScreen('admin')"><i class="ti ti-shield" aria-hidden="true"></i> Admin</button>
     <button type="button" role="menuitem" class="hidden" id="mas-webmaster" data-pantalla="webmaster" onclick="showScreen('webmaster')"><i class="ti ti-eye-check" aria-hidden="true"></i> Webmaster</button>
   </div>
