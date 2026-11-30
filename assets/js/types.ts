@@ -392,6 +392,7 @@ export interface Database {
       wm_buscar_solicitudes: { Args: { p: Record<string, unknown> }; Returns: unknown };
       sugerencias_conexion: { Args: { p?: Record<string, unknown> }; Returns: unknown };
       cuit_disponible: { Args: { p_cuit: string; p_excluir?: number | null }; Returns: boolean };
+      resumen_red: { Args: Record<never, never>; Returns: unknown };
       sugerir_usuarios: { Args: { p_q: string; p_limite?: number }; Returns: { id: string; nombre: string; apellido: string; email: string | null }[] };
       marcar_guia_vista: {
         Args: Record<never, never>;

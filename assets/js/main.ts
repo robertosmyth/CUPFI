@@ -20,6 +20,8 @@ import { iniciarGuia, resetGuia } from './ui-guia.ts';
 import { anunciarPantalla, initA11y } from './a11y.ts';
 import { limpiarCache as limpiarCacheDirectorio } from './directorio.ts';
 import { initDirectorio, limpiarFiltrosDirectorio, nombreSector, puntosDelDirectorio, renderDirectorio, resetDirectorio, totalesRed } from './ui-directorio.ts';
+import { animarNumeros, pintarMapaZonas, resumenCortoHtml, resumenHtml, traerResumen } from './ui-resumen.ts';
+import { frenarEscena, iniciarEscena, pausarEscena, usarCategorias } from './ui-portada.ts';
 import { cargarUbicacion, errorLocalidad, errorSector, initFormUbicacion, leerUbicacion, refrescarMapa, resetUbicacion } from './ui-ubicacion.ts';
 import { renderGraduadosUI, resetGraduadosUI } from './ui-graduados.ts';
 import { renderAdminUI, resetAdminUI } from './ui-admin.ts';
@@ -57,6 +59,11 @@ declare global {
     mapaSinFiltros(): void;
     _openDetail(id: number): void;
     renderMias(): void;
+    renderInicio(): void;
+    nuevaEmpresa(): void;
+    irAlAcceso(t: 'login' | 'registro'): void;
+    pausarEscena(): void;
+    cerrarAcceso(): void;
     openDetail(id: number): void;
     closeModal(id: string): void;
     openEditProfile(): void;
@@ -224,6 +231,7 @@ async function init(): Promise<void> {
     document.querySelectorAll('.auth-tab').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
     $('af-reset').classList.add('active');
+    abrirAcceso();
   };
 
   Auth.onAuthStateChange(async (event, session) => {
@@ -430,6 +438,8 @@ function setBusy(btnId: string, busy: boolean): void {
 function showAuthMsg(id: string, msg: string, type: 'err' | 'ok'): void {
   const el = $(id);
   el.textContent = msg; el.style.display = 'block';
+  // Los avisos del ingreso viven en la ventana de acceso: que se vean.
+  if ($('auth-wrap').style.display !== 'none' && el.closest('#acceso-modal')) abrirAcceso();
   el.classList.toggle('auth-msg--err', type === 'err');
   el.classList.toggle('auth-msg--ok', type === 'ok');
 }
@@ -451,7 +461,71 @@ function showAuthScreen(): void {
   limpiarCacheDirectorio();
   conexiones = [];
   solicitudes = [];
+  void pintarPortada();
 }
+
+// ══════════════════════════════════════════════
+// PÁGINA PRINCIPAL (sin sesión): "La red en números"
+// ══════════════════════════════════════════════
+window.pausarEscena = pausarEscena;
+async function pintarPortada(): Promise<void> {
+  iniciarEscena();
+  const caja = $('portada-red');
+  if (caja.dataset.lista === '1') return;
+  caja.innerHTML = '<div class="rr-cargando">Cargando los números de la red…</div>';
+  try {
+    const r = await traerResumen();
+    usarCategorias(r.necesidades_cat.map(c => c.nombre));
+    caja.innerHTML = resumenHtml(r, 'portada-mapa');
+    caja.dataset.lista = '1';
+    animarNumeros(caja);
+    caja.setAttribute('aria-busy', 'false');
+    await pintarMapaZonas('portada-mapa', r, ensureLeaflet).catch(e => console.warn('Mapa de zonas:', e));
+  } catch (e) {
+    console.warn('No se pudo cargar el resumen de la red:', e);
+    caja.innerHTML = '';
+    caja.setAttribute('aria-busy', 'false');
+    caja.closest('section')?.setAttribute('hidden', ''); // sin números, la sección no se muestra
+  }
+}
+
+// Ingreso y registro: ventana encima de la página principal.
+let accesoAbridor: HTMLElement | null = null;
+function abrirAcceso(): void {
+  const m = $('acceso-modal');
+  if (!m.hidden) return;
+  accesoAbridor = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  m.hidden = false;
+  document.body.classList.add('con-modal');
+}
+window.cerrarAcceso = function () {
+  const m = $('acceso-modal');
+  if (m.hidden) return;
+  m.hidden = true;
+  document.body.classList.remove('con-modal');
+  accesoAbridor?.focus();
+  accesoAbridor = null;
+};
+window.irAlAcceso = function (t) {
+  window.authTab(t);
+  abrirAcceso();
+  (document.getElementById(t === 'login' ? 'l-email' : 'r-nombre') as HTMLInputElement | null)?.focus();
+};
+// Escape cierra; Tab no se escapa de la ventana.
+document.addEventListener('keydown', e => {
+  const m = document.getElementById('acceso-modal');
+  if (!m || m.hidden) return;
+  // Otra ventana abierta encima (p. ej. el aviso de privacidad): esa manda.
+  if (document.querySelector('.modal-overlay.open')) return;
+  if (e.key === 'Escape') { e.preventDefault(); window.cerrarAcceso(); return; }
+  if (e.key !== 'Tab') return;
+  const foco = [...m.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(x => !x.hasAttribute('disabled') && x.offsetParent !== null);
+  if (!foco.length) return;
+  const [primero, ultimo] = [foco[0], foco[foco.length - 1]];
+  if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
+  else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
+});
 
 // Al iniciar sesión, enterApp() se dispara dos veces casi juntas: desde
 // doLogin y desde el evento SIGNED_IN de onAuthStateChange. Sin esta
@@ -477,6 +551,10 @@ async function enterAppImpl(): Promise<void> {
   if (recoveryInProgress) { currentProfile = null; return; }
   $('auth-wrap').style.display = 'none';
   $('main-app').style.display = 'block';
+  $('acceso-modal').hidden = true;
+  document.body.classList.remove('con-modal');
+  frenarEscena();
+  window.scrollTo(0, 0);
   mostrarUsuario();
   const isAdmin = currentProfile.role === 'admin';
   $('admin-tab-btn').classList.toggle('hidden', !isAdmin);
@@ -496,7 +574,7 @@ async function enterAppImpl(): Promise<void> {
   }
   if (recoveryInProgress) { currentProfile = null; showAuthScreen(); return; } // llegó el link de reset mientras cargaba
   await Promise.all([initDirectorio(), initFormUbicacion(ensureLeaflet)]).catch(e => console.error('No se pudieron cargar sectores y provincias:', e));
-  window.showScreen('directorio');
+  window.showScreen('inicio');
   iniciarSeguridadSesion({ email: () => currentProfile?.email ?? null, cerrarSesion: () => cerrarSesion('sesion_inactividad') });
   revisarClaveTemporal().catch(() => {});
   iniciarGuia();
@@ -536,6 +614,7 @@ async function refreshData(): Promise<void> {
   sugerenciasEnBase = !!sug;
   if (!sug && puedeVerRed()) totalRed = sugerencias.length;
   actualizarAvisoVinculacion();
+  if ($('screen-inicio').classList.contains('active')) window.renderInicio();
   // Si la persona ya está mirando una pantalla que depende de estos datos,
   // se actualiza sola (por ejemplo, si cambió de pestaña mientras se guardaba).
   const activa = document.querySelector('.screen.active')?.id;
@@ -611,11 +690,11 @@ function contactButtonsHtml(org: Empresa): string {
 // NAVEGACIÓN
 // ══════════════════════════════════════════════
 const NOMBRE_PANTALLA: Record<string, string> = {
-  directorio: 'Empresas', graduados: 'Graduados', vinculacion: 'Vinculación', blog: 'Blog', mapa: 'Mapa',
-  'mis-empresas': 'Mis empresas', registrar: 'Agregar', admin: 'Admin', webmaster: 'Webmaster',
+  inicio: 'Inicio', directorio: 'Empresas', graduados: 'Graduados', vinculacion: 'Vinculación', blog: 'Blog', mapa: 'Mapa',
+  'mis-empresas': 'Mis empresas', registrar: 'Agregar empresa', admin: 'Admin', webmaster: 'Webmaster',
 };
 // Pantallas que en el celular están dentro de "Más".
-const EN_MAS = ['graduados', 'mapa', 'registrar', 'admin', 'webmaster'];
+const EN_MAS = ['graduados', 'mapa', 'blog', 'admin', 'webmaster'];
 
 window.showScreen = function (name) {
   menuUsuario(false);
@@ -629,8 +708,11 @@ window.showScreen = function (name) {
     b.classList.toggle('active', actual);
     if (actual) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
+  // "Agregar empresa" vive dentro de Mis empresas: esa sección queda marcada.
+  if (name === 'registrar') document.querySelectorAll('[data-pantalla="mis-empresas"]').forEach(b => b.classList.add('active'));
   $('nav-mas').classList.toggle('active', EN_MAS.includes(name));
   if (NOMBRE_PANTALLA[name]) anunciarPantalla(NOMBRE_PANTALLA[name]);
+  if (name === 'inicio') window.renderInicio();
   if (name === 'directorio') window.renderDir();
   if (name === 'graduados') window.renderGraduados();
   if (name === 'vinculacion') window.renderVin();
@@ -879,6 +961,105 @@ window._openDetail = function (id) {
 // ══════════════════════════════════════════════
 // MIS EMPRESAS
 // ══════════════════════════════════════════════
+// ══════════════════════════════════════════════
+// INICIO (con sesión): lo pendiente del usuario y sus empresas
+// ══════════════════════════════════════════════
+window.nuevaEmpresa = function () {
+  // Si había una edición a medias, se descarta y se abre el formulario vacío.
+  if (editingId) { editReturnScreen = 'registrar'; window.cancelEdit(); }
+  window.showScreen('registrar');
+};
+
+interface Chequeo { falta: string; ok: boolean }
+function chequeosEmpresa(o: Empresa): Chequeo[] {
+  const items = o.items || [];
+  return [
+    { falta: 'logo', ok: !!o.logo },
+    { falta: 'descripción', ok: !!o.desc?.trim() },
+    { falta: 'email o teléfono', ok: !!(o.emailOrg?.trim() || o.tel?.trim()) },
+    { falta: 'ubicación', ok: o.lat != null || !!o.ciudad?.trim() },
+    { falta: 'rubro', ok: o.sectorId != null },
+    { falta: 'servicios que ofrece', ok: items.some(i => i.tipo === 'oferta') },
+    { falta: 'necesidades', ok: items.some(i => i.tipo === 'necesidad') },
+  ];
+}
+
+window.renderInicio = function () {
+  if (!currentProfile) return;
+  const yo = currentProfile;
+  $('inicio-hola').textContent = yo.nombre ? `Hola, ${yo.nombre}` : 'Inicio';
+  const mine = orgs.filter(o => esUsuarioDeEmpresa(o, yo.id));
+  const misIds = new Set(mine.map(o => o.id));
+  const catNombre = new Map(categorias.map(c => [c.id, c.nombre]));
+  const pend = contarMisPendientes();
+  const proveedores = new Set(sugerencias.filter(s => misIds.has(s.necesita.id)).map(s => s.ofrece.id));
+  const clientes = new Set(sugerencias.filter(s => misIds.has(s.ofrece.id)).map(s => s.necesita.id));
+  // Necesidades de mis empresas sin ninguna empresa de la red que las ofrezca.
+  const conSug = new Set(sugerencias.filter(s => misIds.has(s.necesita.id)).map(s => `${s.necesita.id}-${s.categoria.id}`));
+  const sinProveedor = (o: Empresa) => [...new Set((o.items || [])
+    .filter(i => i.tipo === 'necesidad' && !conSug.has(`${o.id}-${i.categoriaId}`))
+    .map(i => i.categoriaId))].map(id => catNombre.get(id) || '').filter(Boolean);
+  const totalSinProv = mine.reduce((a, o) => a + sinProveedor(o).length, 0);
+
+  const tarjeta = (icono: string, titulo: string, texto: string, accion: string, destacada: boolean) => `
+    <button type="button" class="ini-tarea${destacada ? ' ini-tarea--alerta' : ''}" onclick="${accion}">
+      <i class="ti ${icono}" aria-hidden="true"></i>
+      <span><b>${titulo}</b><small>${texto}</small></span>
+      <i class="ti ti-chevron-right ini-flecha" aria-hidden="true"></i>
+    </button>`;
+  const tareas: string[] = [];
+  tareas.push(pend
+    ? tarjeta('ti-bell', `${pend} ${pend === 1 ? 'vinculación espera' : 'vinculaciones esperan'} tu respuesta`, 'Aceptalas o descartalas en Vinculación.', "showScreen('vinculacion')", true)
+    : tarjeta('ti-circle-check', 'Nada pendiente de respuesta', 'Cuando otra empresa quiera vincularse, aparece acá.', "showScreen('vinculacion')", false));
+  if (mine.length) {
+    tareas.push(tarjeta('ti-arrows-exchange',
+      proveedores.size ? `${proveedores.size} ${proveedores.size === 1 ? 'empresa puede' : 'empresas pueden'} cubrir tus necesidades` : 'Todavía no hay proveedores sugeridos',
+      clientes.size ? `Y tus empresas pueden cubrir necesidades de ${clientes.size} ${clientes.size === 1 ? 'otra' : 'otras'}.` : 'Cargá servicios y necesidades para recibir sugerencias.',
+      "showScreen('vinculacion')", false));
+  } else {
+    tareas.push(tarjeta('ti-building-plus', 'Cargá tu empresa', 'Así la red te sugiere proveedores y clientes.', 'nuevaEmpresa()', true));
+  }
+  $('inicio-tareas').innerHTML = tareas.join('');
+
+  $('inicio-empresas').innerHTML = mine.length ? `
+    <h2 class="inicio-sub">Tus empresas${totalSinProv ? ` <span class="inicio-sub-nota">· ${totalSinProv} ${totalSinProv === 1 ? 'necesidad' : 'necesidades'} sin proveedor en la red</span>` : ''}</h2>
+    <div class="ini-empresas">${mine.map(o => {
+      const ch = chequeosEmpresa(o);
+      const hechos = ch.filter(c => c.ok).length;
+      const porc = Math.round((hechos / ch.length) * 100);
+      const faltan = ch.filter(c => !c.ok).map(c => c.falta);
+      const sp = sinProveedor(o);
+      return `<article class="ini-emp">
+        <div class="ini-emp-cab">
+          <button type="button" class="ini-emp-nom" onclick="openDetail(${o.id})">${esc(o.nombre)}</button>
+          <span class="ini-emp-porc">${porc}% completo</span>
+        </div>
+        <div class="ini-prog" role="progressbar" aria-label="Datos completos de ${esc(o.nombre)}" aria-valuenow="${porc}" aria-valuemin="0" aria-valuemax="100"><span style="width:${porc}%"></span></div>
+        ${faltan.length ? `<p class="ini-emp-falta">Falta: ${faltan.join(', ')}.</p>` : '<p class="ini-emp-falta ini-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> Datos completos.</p>'}
+        ${sp.length ? `<p class="ini-emp-sp"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Sin proveedor en la red: ${sp.map(esc).join(', ')}.</p>` : ''}
+        ${faltan.length ? `<button type="button" class="btn-out btn-sm" onclick="startEdit(${o.id})"><i class="ti ti-pencil" aria-hidden="true"></i> Completar datos</button>` : ''}
+      </article>`;
+    }).join('')}</div>` : '';
+
+  void pintarRedInicio(); // usa el resumen guardado (1 minuto): no vuelve a pedirlo
+};
+
+async function pintarRedInicio(): Promise<void> {
+  const caja = $('inicio-red');
+  try {
+    const r = await traerResumen();
+    // Las categorías que ofrece alguna de mis empresas, para marcarlas.
+    const yo = currentProfile;
+    const catNombre = new Map(categorias.map(c => [c.id, c.nombre]));
+    const ofrezco = new Set(orgs.filter(o => yo && esUsuarioDeEmpresa(o, yo.id))
+      .flatMap(o => (o.items || []).filter(i => i.tipo === 'oferta').map(i => catNombre.get(i.categoriaId) || '')));
+    caja.innerHTML = resumenCortoHtml(r, ofrezco);
+  } catch (e) {
+    console.warn('No se pudo cargar el resumen de la red:', e);
+    caja.innerHTML = '<p class="rr-vacio">No se pudieron cargar los números de la red.</p>';
+  }
+}
+
 window.renderMias = function () {
   if (!currentProfile) return;
   const mine = orgs.filter(o => esUsuarioDeEmpresa(o, currentProfile!.id));
@@ -896,7 +1077,7 @@ window.renderMias = function () {
     grid.innerHTML = `<div class="empty empty--full">
       <i class="ti ti-building-plus"></i>
       Todavía no registraste ninguna empresa.<br><br>
-      <button class="btn-prim" onclick="showScreen('registrar')">Agregar empresa</button>
+      <button class="btn-prim" onclick="nuevaEmpresa()">Agregar empresa</button>
     </div>`;
     return;
   }
