@@ -20,7 +20,7 @@ import { iniciarGuia, resetGuia } from './ui-guia.ts';
 import { anunciarPantalla, initA11y } from './a11y.ts';
 import { limpiarCache as limpiarCacheDirectorio } from './directorio.ts';
 import { initDirectorio, limpiarFiltrosDirectorio, nombreSector, puntosDelDirectorio, renderDirectorio, resetDirectorio, totalesRed } from './ui-directorio.ts';
-import { animarNumeros, pintarMapaZonas, resumenCortoHtml, resumenHtml, traerResumen } from './ui-resumen.ts';
+import { animarNumeros, resumenCortoHtml, resumenHtml, traerResumen } from './ui-resumen.ts';
 import { frenarEscena, iniciarEscena, pausarEscena, usarCategorias } from './ui-portada.ts';
 import { cargarUbicacion, errorLocalidad, errorSector, initFormUbicacion, leerUbicacion, refrescarMapa, resetUbicacion } from './ui-ubicacion.ts';
 import { renderGraduadosUI, resetGraduadosUI } from './ui-graduados.ts';
@@ -476,11 +476,10 @@ async function pintarPortada(): Promise<void> {
   try {
     const r = await traerResumen();
     usarCategorias(r.necesidades_cat.map(c => c.nombre));
-    caja.innerHTML = resumenHtml(r, 'portada-mapa');
+    caja.innerHTML = resumenHtml(r, 'portada-zonas');
     caja.dataset.lista = '1';
     animarNumeros(caja);
     caja.setAttribute('aria-busy', 'false');
-    await pintarMapaZonas('portada-mapa', r, ensureLeaflet).catch(e => console.warn('Mapa de zonas:', e));
   } catch (e) {
     console.warn('No se pudo cargar el resumen de la red:', e);
     caja.innerHTML = '';

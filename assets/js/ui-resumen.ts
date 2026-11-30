@@ -3,14 +3,13 @@
 // ══════════════════════════════════════════════
 // Se usa en la página principal (sin sesión) y al pie de "Inicio". Solo
 // muestra totales: la función de la base nunca devuelve nombres, CUIT ni
-// ubicaciones exactas, y agrupa las zonas con menos de 3 empresas.
-import type * as LeafletTypes from 'leaflet';
+// direcciones (sql/018 y 019).
 import { getSupabase } from './supabaseClient.ts';
 import { esc } from './utils.ts';
 
 export interface ZonaResumen {
   nombre: string; provincia: string | null; provincia_id: string | null;
-  tipo: 'partido' | 'provincia'; n: number; lat?: number; lng?: number;
+  tipo: 'partido' | 'provincia'; n: number;
 }
 export interface ResumenRed {
   empresas: number; graduados: number; vinculaciones: number;
@@ -19,16 +18,6 @@ export interface ResumenRed {
   necesidades: number; necesidades_con_oferta: number; necesidades_otros: number;
   necesidades_cat: { nombre: string; n: number; con_oferta: number }[];
 }
-
-// Centro aproximado de cada provincia (para las zonas que se agrupan por
-// provincia; las de partido traen su propio punto redondeado).
-const CENTRO_PROVINCIA: Record<string, [number, number]> = {
-  '02': [-34.61, -58.44], '06': [-36.3, -60.0], '10': [-27.3, -66.9], '14': [-31.4, -64.2], '18': [-28.8, -57.8],
-  '22': [-26.4, -60.8], '26': [-43.8, -68.5], '30': [-32.0, -59.2], '34': [-24.9, -59.9], '38': [-23.3, -65.8],
-  '42': [-37.1, -65.4], '46': [-29.7, -67.2], '50': [-34.6, -68.6], '54': [-27.0, -54.7], '58': [-38.6, -70.1],
-  '62': [-40.4, -67.2], '66': [-24.3, -64.8], '70': [-30.9, -68.9], '74': [-33.8, -66.0], '78': [-48.8, -69.9],
-  '82': [-30.7, -60.9], '86': [-27.8, -63.3], '90': [-26.9, -65.4], '94': [-54.3, -67.7],
-};
 
 let cache: { r: ResumenRed; t: number } | null = null;
 let pedido: Promise<ResumenRed> | null = null;
@@ -65,14 +54,11 @@ function buscadas(r: ResumenRed) {
   return [...r.necesidades_cat].sort((a, b) => (Number(a.con_oferta >= a.n) - Number(b.con_oferta >= b.n)) || b.n - a.n);
 }
 
-// Página principal: frases, fichas, mapa, rubros y "lo que más se busca".
-// `idMapa`: dónde dibujar el mapa de zonas (se pinta con pintarMapaZonas).
-export function resumenHtml(r: ResumenRed, idMapa: string): string {
+// Página principal: frases, fichas, zonas, rubros y "lo que más se busca".
+export function resumenHtml(r: ResumenRed, idZonas: string): string {
   if (!r.empresas) {
     return '<p class="rr-vacio">Todavía no hay empresas cargadas. ¡La tuya puede ser la primera!</p>';
   }
-  const zonas = r.zonas.map(z => ({ nombre: z.nombre, n: z.n }));
-  if (r.otras_zonas) zonas.push({ nombre: 'Otras zonas', n: r.otras_zonas });
   const sinProv = r.necesidades_cat.filter(c => c.con_oferta < c.n);
   return `
     <p class="rr-frase"><b>${num(r.empresas)} ${plural(r.empresas, 'empresa ya forma', 'empresas ya forman')} parte de la red</b>
@@ -83,14 +69,16 @@ export function resumenHtml(r: ResumenRed, idMapa: string): string {
       ${ficha('ambar', 'ti-clipboard-list', r.necesidades, plural(r.necesidades, 'necesidad publicada', 'necesidades publicadas'))}
       ${ficha('celeste', 'ti-heart-handshake', r.vinculaciones, plural(r.vinculaciones, 'vinculación concretada', 'vinculaciones concretadas'))}
     </div>
-    <div class="rz">
-      <div class="rz-mapa" id="${idMapa}"></div>
-      <div class="rz-txt">
-        <h3>¿Dónde están?</h3>
-        <ol class="rz-lista">${zonas.map(z => `<li><span>${esc(z.nombre)}</span><b>${num(z.n)} ${plural(z.n, 'empresa', 'empresas')}</b></li>`).join('')}</ol>
-        <p class="rr-nota">Mostramos zonas, nunca direcciones. Un partido aparece cuando tiene 3 empresas o más.</p>
-      </div>
-    </div>
+    ${r.zonas.length ? `<div class="rz" id="${idZonas}">
+      <h3>¿Dónde están?</h3>
+      <ol class="rz-lista">${r.zonas.map(z => `<li>
+        <span class="rz-n">${num(z.n)}</span>
+        <span class="rz-nom">${esc(z.nombre)}${z.provincia && z.provincia !== z.nombre && z.provincia_id !== '02' ? `<small>${esc(z.provincia)}</small>` : ''}</span>
+        <span class="sr-only">${plural(z.n, 'empresa', 'empresas')}</span>
+      </li>`).join('')}</ol>
+      ${r.otras_zonas ? `<p class="rz-otras">Y ${num(r.otras_zonas)} ${plural(r.otras_zonas, 'empresa', 'empresas')} en otras zonas.</p>` : ''}
+      <p class="rr-nota">Las zonas con más empresas, por partido. Mostramos zonas, nunca direcciones.</p>
+    </div>` : ''}
     ${r.rubros.length ? `<div class="rrub">
       <h3>Rubros que ya están</h3>
       <ul class="rrub-lista">${r.rubros.map(x => `<li>${esc(x.nombre)} <b>${num(x.n)}</b></li>`).join('')}</ul>
@@ -140,68 +128,4 @@ export function animarNumeros(raiz: HTMLElement): void {
     requestAnimationFrame(paso);
   }, { threshold: 0.4 });
   obs.observe(nums[0].closest('.rf-fila')!);
-}
-
-// Mapa de zonas: una burbuja por zona con su cantidad adentro. Sin
-// marcadores de empresas: no hay ubicaciones exactas.
-const mapas = new Map<string, LeafletTypes.Map>();
-export async function pintarMapaZonas(idMapa: string, r: ResumenRed, cargarLeaflet: () => Promise<typeof LeafletTypes>): Promise<void> {
-  const el = document.getElementById(idMapa);
-  if (!el) return;
-  const puntos = r.zonas.map(z => {
-    const p: [number, number] | undefined = z.lat != null && z.lng != null ? [z.lat, z.lng] : (z.provincia_id ? CENTRO_PROVINCIA[z.provincia_id] : undefined);
-    return { z, p };
-  });
-  // Con 2 partidos o más, el mapa se acerca a ellos y el resto (provincias
-  // agrupadas, "Otras zonas") va en un recuadro dentro del mapa, así las
-  // burbujas no se pisan. Si no, van todas las zonas al mapa.
-  const partidos = puntos.filter(x => x.z.tipo === 'partido' && x.p);
-  const enMapa = (partidos.length >= 2 ? partidos : puntos.filter(x => x.p)) as { z: ZonaResumen; p: [number, number] }[];
-  const aparte = puntos.filter(x => !enMapa.includes(x as { z: ZonaResumen; p: [number, number] })).map(x => ({ nombre: x.z.nombre, n: x.z.n }));
-  if (r.otras_zonas) aparte.push({ nombre: 'Otras zonas', n: r.otras_zonas });
-  if (!enMapa.length) { el.remove(); return; }
-  const L = await cargarLeaflet();
-  mapas.get(idMapa)?.remove();
-  const angosto = el.clientWidth < 520; // celular: burbujas más chicas y "Además" debajo del mapa
-  // Zoom con botones + / − y con dos dedos; la rueda del mouse queda
-  // apagada para que la página no haga zoom sin querer al bajar.
-  const mapa = L.map(el, { scrollWheelZoom: false, keyboard: false, zoomControl: false, attributionControl: true, zoomSnap: 0.25, minZoom: 4 });
-  L.control.zoom({ position: 'topright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(mapa);
-  mapas.set(idMapa, mapa);
-  mapa.attributionControl.setPrefix(false);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 13, attribution: '&copy; OpenStreetMap',
-  }).addTo(mapa);
-  const max = Math.max(...puntos.map(x => x.z.n), r.otras_zonas || 0);
-  const tam = (n: number) => Math.round(angosto ? 28 + 18 * Math.sqrt(n / max) : 34 + 30 * Math.sqrt(n / max));
-  const capa = L.featureGroup(enMapa.map(({ z, p }) => {
-    const d = tam(z.n);
-    return L.marker(p, {
-      keyboard: false,
-      icon: L.divIcon({
-        className: 'rz-marca', iconSize: [d, d],
-        html: `<span class="rz-burbuja" style="width:${d}px;height:${d}px">${num(z.n)}</span><span class="rz-nom">${esc(z.nombre)}</span>`,
-      }),
-    }).bindTooltip(`${esc(z.nombre)}: ${num(z.n)} ${plural(z.n, 'empresa', 'empresas')}`, { direction: 'top', offset: [0, -d / 2] });
-  })).addTo(mapa);
-  el.parentElement?.querySelector('.rz-aparte--fuera')?.remove();
-  if (aparte.length) {
-    const html = `<span class="rz-aparte-tit">Además</span>${aparte.map(a => `<span class="rz-aparte-item">
-          <span class="rz-burbuja rz-burbuja--chica">${num(a.n)}</span>${esc(a.nombre)}</span>`).join('')}`;
-    if (angosto) {
-      const div = document.createElement('div');
-      div.className = 'rz-aparte rz-aparte--fuera';
-      div.innerHTML = html;
-      el.after(div);
-    } else {
-      const Recuadro = L.Control.extend({
-        onAdd() { const div = L.DomUtil.create('div', 'rz-aparte'); div.innerHTML = html; return div; },
-      });
-      new Recuadro({ position: 'bottomleft' }).addTo(mapa);
-    }
-  }
-  // Lugar abajo para el recuadro de "Además", así no tapa ninguna burbuja.
-  const abajo = aparte.length && !angosto ? 50 + aparte.length * 40 : 50;
-  const lado = angosto ? 36 : 60;
-  mapa.fitBounds(capa.getBounds(), { paddingTopLeft: [lado, 40], paddingBottomRight: [lado, abajo], maxZoom: 12 });
 }
