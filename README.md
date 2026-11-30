@@ -57,6 +57,7 @@ CUPFI/
 │   ├── 016_busqueda_sectores_ubicacion.sql # Búsqueda escalable, sectores fijos, ubicación normalizada
 │   ├── 017_sin_limite_red.sql             # Vinculaciones en la base, CUIT único, chats largos
 │   ├── 018_resumen_red.sql                # Totales públicos para la página principal (sin nombres)
+│   ├── 019_resumen_zonas.sql              # Zonas principales por partido (sin mapa)
 │   └── historial/                         # Migraciones ya aplicadas al proyecto actual (solo referencia,
 │                                           # no hace falta correrlas en un proyecto nuevo: 001 ya las incluye)
 ├── supabase/functions/admin-update-user/  # Edge Function (opcional): admin edita email/contraseña
@@ -216,7 +217,8 @@ correrlos más de una vez.
    [`sql/015_normas_seguridad.sql`](sql/015_normas_seguridad.sql) (seguridad y datos personales) y
    [`sql/016_busqueda_sectores_ubicacion.sql`](sql/016_busqueda_sectores_ubicacion.sql) (búsqueda, sectores y ubicación) y
    [`sql/017_sin_limite_red.sql`](sql/017_sin_limite_red.sql) (vinculaciones, CUIT y chats) y
-   [`sql/018_resumen_red.sql`](sql/018_resumen_red.sql) (números públicos de la página principal).
+   [`sql/018_resumen_red.sql`](sql/018_resumen_red.sql) (números públicos de la página principal) y
+   [`sql/019_resumen_zonas.sql`](sql/019_resumen_zonas.sql) (zonas principales).
 5. Registrate normalmente desde la app (pestaña "Registrarse"). La
    **primera** cuenta de un proyecto nuevo no es admin automáticamente: hay
    que asignarle el rol manualmente (paso siguiente). A partir de ahí, ese
@@ -359,6 +361,12 @@ Qué agrega:
   completa con teclado, ventanas que se cierran con Esc, etiquetas y
   mensajes para lectores de pantalla, "Saltar al contenido", título por
   sección y respeto de "reducir movimiento".
+
+### Actualización: zonas principales (sql/019)
+
+La página principal ya no tiene mapa: muestra los 8 partidos con más
+empresas (aunque tengan 1 o 2) y "Y N empresas en otras zonas". Ejecutá
+[`sql/019_resumen_zonas.sql`](sql/019_resumen_zonas.sql) antes de publicar.
 
 ### Actualización: página principal, Inicio y "Agregar empresa" (sql/018)
 
